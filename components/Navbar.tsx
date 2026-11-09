@@ -38,17 +38,17 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
         <div className="flex items-center justify-between h-16 md:h-18">
           
           {/* Logo & Brand */}
-          <Link to="/" className="flex-shrink-0 flex items-center gap-2.5 sm:gap-3 cursor-pointer group">
+          <Link to="/" aria-label={t('nav.brand')} className="min-w-0 flex-1 lg:flex-none flex items-center gap-2 sm:gap-3 cursor-pointer group">
              <div className="h-9 sm:h-10 px-1 py-0.5 rounded-xl bg-white flex items-center justify-center shadow-md shadow-black/20 ring-1 ring-white/30 group-hover:scale-105 transition-transform duration-200 shrink-0 overflow-hidden">
                 <img 
                   src="/logo.svg" 
                   alt="University of Ghana Logo" 
-                  className="h-full w-auto max-w-[110px] sm:max-w-[130px] object-contain"
+                  className="h-full w-auto max-w-14 sm:max-w-[110px] lg:max-w-[130px] object-contain"
                 />
              </div>
-             <div className="flex flex-col">
-               <div className="flex items-center gap-1.5">
-                 <span className="font-bold text-sm sm:text-base md:text-lg tracking-tight text-white group-hover:text-ug-teal transition-colors">
+             <div className="flex min-w-0 flex-col">
+               <div className="flex min-w-0 items-center gap-1.5">
+                 <span className="truncate font-bold text-xs sm:text-base lg:text-lg tracking-tight text-white group-hover:text-ug-teal transition-colors">
                    {t('nav.brand')}
                  </span>
                   {isHomepage && <span className="hidden sm:inline-block text-[11px] font-extrabold tracking-wide px-1.5 py-0.5 rounded bg-ug-gold/20 text-ug-gold border border-ug-gold/30">IAST</span>}
@@ -60,7 +60,7 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
           </Link>
 
           {/* Desktop Navigation Links */}
-          <div className="hidden md:block">
+          <div className="hidden lg:block">
             <div className="flex items-center space-x-1.5 lg:space-x-2 bg-white/5 p-1.5 rounded-2xl border border-white/10 backdrop-blur-md">
               {navLinks.map((link) => {
                 const active = isActive(link.path);
@@ -85,7 +85,7 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
           </div>
 
           {/* User & Controls Right Side */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
              <ThemeSwitcher />
              <LanguageSwitcher />
 
@@ -133,7 +133,7 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
           </div>
 
           {/* Mobile menu toggle & quick controls */}
-          <div className="-mr-1 flex md:hidden items-center gap-2">
+          <div className="ml-2 -mr-1 flex shrink-0 lg:hidden items-center gap-1 sm:gap-2">
              <ThemeSwitcher />
              <LanguageSwitcher dropdownPosition="right" />
 
@@ -142,7 +142,10 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
              )}
              <button
                type="button"
-               onClick={() => setIsOpen(!isOpen)}
+                onClick={() => setIsOpen(!isOpen)}
+                aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={isOpen}
+                aria-controls="mobile-navigation"
                className="p-2 rounded-xl text-gray-300 hover:text-white bg-white/5 border border-white/10 focus:outline-none transition-colors cursor-pointer"
              >
                {isOpen ? <X size={22} /> : <Menu size={22} />}
@@ -153,7 +156,7 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
 
       {/* Mobile Drawer */}
       {isOpen && (
-        <div className="md:hidden border-t border-white/10 bg-ug-navy/98 backdrop-blur-xl animate-fade-in shadow-xl">
+        <div id="mobile-navigation" className="lg:hidden border-t border-white/10 bg-ug-navy/98 backdrop-blur-xl animate-fade-in shadow-xl">
           <div className="px-4 pt-3 pb-6 space-y-2">
             {navLinks.map((link) => {
               const active = isActive(link.path);

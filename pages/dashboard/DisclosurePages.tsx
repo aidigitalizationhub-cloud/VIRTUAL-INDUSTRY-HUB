@@ -8,15 +8,16 @@ import { IpDisclosureService, type IpAccessRequest } from '../../services/ipDisc
 import { useToast } from '../../contexts/ToastContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { disclosureWorkspacePath } from '../../lib/workspaceLinks';
 
 const PageFrame: React.FC<{ title: string; description: string; icon: React.ElementType; action?: React.ReactNode; children: React.ReactNode }> = ({ title, description, icon: Icon, action, children }) => (
     <div className="disclosure-page animate-fade-in space-y-5 antialiased">
     <div className="rounded-xl bg-ug-navy px-4 py-3 text-white shadow-md sm:px-5 sm:py-4">
-      <div className="flex items-center gap-3">
-        <div className="rounded-lg bg-ug-teal/20 p-2 text-ug-teal"><Icon size={18} /></div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="hidden rounded-lg bg-white/10 p-2 text-white sm:block"><Icon size={18} /></div>
         <div className="min-w-0 flex-1">
           <h1 className="text-lg font-bold tracking-tight sm:text-xl">{title}</h1>
-          <p className="mt-0.5 max-w-3xl text-[11px] leading-relaxed text-white/60 sm:text-xs">{description}</p>
+          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-white/80">{description}</p>
         </div>
         {action}
       </div>
@@ -52,7 +53,7 @@ export const ResearcherDisclosuresPage: React.FC<{ role: unknown; onCreateProjec
   const { t } = useTranslation();
   return (
   <GuardedPage role={role} capability="useWorkspace">
-    <PageFrame title={t('dashboard.projectDisclosures')} description={t('dashboard.projectDisclosuresDescription')} icon={LockKeyhole} action={onCreateProject ? <button onClick={onCreateProject} className="shrink-0 rounded-xl bg-ug-teal px-3.5 py-2.5 text-xs font-bold text-ug-navy shadow-sm transition hover:bg-white">{t('dashboard.newDisclosure')}</button> : undefined}>
+    <PageFrame title={t('dashboard.projectDisclosures')} description="Track your submissions, respond to reviewer requests, and follow each disclosure through review." icon={LockKeyhole} action={onCreateProject ? <button type="button" onClick={onCreateProject} className="min-h-11 w-full shrink-0 rounded-xl border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-ug-teal sm:w-auto">{t('dashboard.newDisclosure')}</button> : undefined}>
       <ResearcherDisclosureWorkspace onCreateProject={onCreateProject} />
     </PageFrame>
   </GuardedPage>
@@ -66,7 +67,7 @@ export const IpQuestionsPage: React.FC<{ role: unknown }> = ({ role }) => {
   const disclosureId = location.pathname.split('/').at(-2);
   return <GuardedPage role={role} capability="useWorkspace">
      <PageFrame title={t('dashboard.ipQuestions')} description={t('dashboard.ipQuestionsDescription')} icon={LockKeyhole}>
-       {disclosureId ? <><button onClick={() => navigate('/dashboard/disclosures')} className="mb-1 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-sm transition hover:border-ug-teal hover:text-ug-navy">← {t('dashboard.backToDisclosures')}</button><ProjectDisclosureWizard disclosureId={decodeURIComponent(disclosureId)} onSubmitted={() => navigate('/dashboard/disclosures')} /></> : <p className="text-sm text-slate-500">{t('dashboard.disclosureNotFound')}</p>}
+       {disclosureId ? <><button onClick={() => navigate(disclosureWorkspacePath({ disclosureId: decodeURIComponent(disclosureId) }))} className="mb-1 inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:border-ug-teal hover:text-ug-navy">← {t('dashboard.backToDisclosures')}</button><ProjectDisclosureWizard disclosureId={decodeURIComponent(disclosureId)} onSubmitted={() => navigate(disclosureWorkspacePath({ disclosureId: decodeURIComponent(disclosureId) }))} /></> : <p className="text-sm text-slate-500">{t('dashboard.disclosureNotFound')}</p>}
     </PageFrame>
   </GuardedPage>;
 };

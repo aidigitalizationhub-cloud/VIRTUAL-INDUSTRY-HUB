@@ -159,13 +159,12 @@ Authentication uses **Better Auth** for application login and protected API sess
 | Researcher | `researcher` | Create/edit own disclosures, manage TRL, respond to EOIs, join challenges |
 | Industry Partner | `industry_partner` | Publish challenges, browse disclosures, submit EOIs |
 | Investor | `investor` | Browse pipelines, submit EOIs |
-| Admin | `admin` | Elevate roles, review disclosures, approve EOIs, run extraction, view decision ledger |
-| TTO / IP Office | `TTO`, `TTO/IP`, or `IP Office` | Review routed disclosures, approve evidence files, record specialist findings, share findings, and queue final review |
-| Super Admin | `Super Admin` | Review TTO/IP findings and evidence, approve clean files, and record final publication decisions |
+| TTO/IP Admin | `TTO/IP Admin` | Access the administrative overview and disclosure detail/review pages; review disclosures, request documents, add findings, share findings, and queue final review |
+| Super Admin | `Super Admin` | All TTO/IP Admin actions plus all administrative pages, user/role management, final publication, restriction, rejection, confidential decisions, and final deletion |
 
 - `get_user_role()` SQL function maps authenticated Supabase JWTs to roles; Better Auth API requests resolve role through the server service client.
-- The server authorizes admin endpoints via `requireRole('Admin')`; role elevation is only possible through an existing admin session.
-- IP workflow authorization is enforced by `server/ip/ipAuthz.ts`; TTO/IP and Super Admin access is checked independently on every disclosure, finding, file, signed URL, and transition endpoint.
+- The server authorizes administrative endpoints through explicit TTO/IP Admin and Super Admin checks; role elevation is only possible through an existing Super Admin session.
+- IP workflow authorization is enforced by `server/ip/ipAuthz.ts`; TTO/IP Admin and Super Admin access is checked independently on every disclosure, finding, file, signed URL, transition, and deletion endpoint.
 
 ---
 

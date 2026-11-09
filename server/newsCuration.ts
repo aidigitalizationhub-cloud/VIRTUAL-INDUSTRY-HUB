@@ -63,7 +63,7 @@ export const newsDedupeKey = (fields: NewsCurationFields): { url: string; conten
   content: newsContentHash(fields),
 });
 
-export const canManageNews = (role: unknown): boolean => role === 'Admin';
+export const canManageNews = (role: unknown): boolean => role === 'Super Admin';
 
 export const mergeScoutNews = (existing: NewsCurationFields, incoming: NewsCurationFields): NewsCurationFields => ({
   ...incoming,

@@ -340,18 +340,18 @@ export const ProjectFormModal: React.FC<{
               </div>
 
               <div className="space-y-2">
-                 <label className="text-[11px] font-semibold text-gray-400 tracking-wide ml-1">Technical Briefing (PDF/DOC)</label>
-                 <label className="flex items-center gap-4 w-full p-4 bg-white border border-gray-100 rounded-2xl cursor-pointer hover:shadow-xl transition group">
+                  <label className="text-[11px] font-semibold text-gray-400 tracking-wide ml-1">Technical Briefing (PDF/DOC)</label>
+                  <label className="flex items-center gap-4 w-full p-4 bg-slate-50 border border-gray-200 rounded-2xl cursor-not-allowed opacity-70 group">
                     <div className="p-3 bg-ug-navy text-ug-teal rounded-xl shadow-lg group-hover:scale-110 transition">
                       <FileUp size={20} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-bold text-ug-navy truncate">
-                         {technicalBrief ? technicalBrief.name : 'Upload Document'}
+                         {technicalBrief ? technicalBrief.name : 'Available after administrative request'}
                       </p>
                       <p className="text-[11px] font-semibold text-gray-400 tracking-wide">Formal Disclosure Brief</p>
                     </div>
-                    <input type="file" className="hidden" onChange={e => setTechnicalBrief(e.target.files?.[0] || null)} />
+                     <input type="file" accept=".pdf,.doc,.docx" className="hidden" disabled onChange={e => setTechnicalBrief(e.target.files?.[0] || null)} />
                  </label>
               </div>
 

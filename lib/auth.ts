@@ -8,6 +8,7 @@ import { betterAuth } from "better-auth";
 import { Pool } from "pg";
 import * as bcrypt from "bcryptjs";
 import { createTransport } from "nodemailer";
+import { isSelfAssignableAccountType } from './accountTypes';
 
 // Reuse Supabase pooler string — must be transaction pooler 6543?pgbouncer=true
 // Fallback to SUPABASE_DATABASE_URL for backwards compat
@@ -150,7 +151,7 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
-    requireEmailVerification: false,
+    requireEmailVerification: true,
     sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
       if (!smtpTransport) {
         if (process.env.NODE_ENV === 'production') {
@@ -173,6 +174,40 @@ export const auth = betterAuth({
       verify: verifyPassword,
     },
   },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+    autoSignInAfterVerification: false,
+    expiresIn: 24 * 60 * 60,
+    sendVerificationEmail: async ({ user, url }: { user: { email: string }; url: string }) => {
+      if (!smtpTransport) {
+        if (process.env.NODE_ENV === 'production') {
+          throw new Error('Email verification delivery is not configured.');
+        }
+        console.warn(`[better-auth] Verification URL for ${user.email}: ${url}`);
+        return;
+      }
+
+      await smtpTransport.sendMail({
+        from: smtpFrom,
+        to: user.email,
+        subject: 'Verify your UG Virtual Industry Hub account',
+        text: `Verify your email address by opening this link: ${url}\n\nThis link expires in 24 hours.`,
+        html: `<p>Verify your email address to activate your UG Virtual Industry Hub account.</p><p><a href="${url}">Verify email address</a></p><p>This link expires in 24 hours.</p>`,
+      });
+    },
+  },
+  user: {
+    additionalFields: {
+      accountType: {
+        type: 'string',
+        required: false,
+        input: true,
+        returned: true,
+        fieldName: 'accountType',
+      },
+    },
+  },
   session: {
     cookieCache: {
       enabled: true,
@@ -182,16 +217,12 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        after: async (user: any) => {
-          // Ensure public.profiles exists for OAuth users (Google etc.)
-          // Use service-role bypass via direct pg query would be ideal,
-          // but for now rely on Supabase anon + RLS fallback via email link.
-          // The actual profile row is created lazily on first App load or
-          // via Supabase dual-write in AuthModal. This hook is kept for
-          // future direct pg upsert when DATABASE_URL is live.
-          try {
-            // No-op: profile creation is handled by client StorageService.updateProfile
-          } catch {}
+        before: async (user: any) => {
+          const accountType = String(user?.accountType || '').trim();
+          if (!isSelfAssignableAccountType(accountType)) {
+            throw new Error('A valid account type is required.');
+          }
+          return { data: { ...user, accountType } };
         },
       },
     },

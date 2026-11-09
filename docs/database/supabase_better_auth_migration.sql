@@ -36,7 +36,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  RETURN public.get_user_role(public.current_user_id()) = 'Admin';
+  RETURN public.get_user_role(public.current_user_id()) = 'Super Admin';
 EXCEPTION WHEN OTHERS THEN RETURN FALSE;
 END;
 $$;
@@ -123,8 +123,8 @@ BEGIN
     RETURN NEW;
   END IF;
   IF public.current_user_id() IS NULL THEN RETURN NEW; END IF;
-  IF TG_OP='INSERT' AND NEW.role='Admin' AND NOT public.current_is_admin() THEN
-    RAISE EXCEPTION 'Permission denied: the Admin role cannot be self-assigned';
+  IF TG_OP='INSERT' AND NEW.role IN ('Super Admin', 'TTO/IP Admin') AND NOT public.current_is_admin() THEN
+    RAISE EXCEPTION 'Permission denied: administrative roles cannot be self-assigned';
   END IF;
   IF TG_OP='UPDATE' AND NEW.role IS DISTINCT FROM OLD.role AND NOT public.current_is_admin() THEN
     RAISE EXCEPTION 'Permission denied: role changes require an administrator';

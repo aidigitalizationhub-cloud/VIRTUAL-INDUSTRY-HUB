@@ -20,8 +20,9 @@ describe('news curation', () => {
     expect(mergeScoutNews({ title: 'Human title', summary: 'Human summary', image_url: 'human' }, { title: 'AI title', summary: 'AI summary', image_url: '' })).toMatchObject({ title: 'Human title', summary: 'Human summary', image_url: 'human' });
   });
 
-  it('authorizes only Admin news operations', () => {
-    expect(canManageNews('Admin')).toBe(true);
+  it('authorizes only Super Admin news operations', () => {
+    expect(canManageNews('Super Admin')).toBe(true);
+    expect(canManageNews('Admin')).toBe(false);
     expect(canManageNews('Researcher')).toBe(false);
     expect(canManageNews(undefined)).toBe(false);
   });

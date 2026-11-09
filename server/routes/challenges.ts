@@ -63,7 +63,7 @@ export const registerChallengesRoutes = (app: Express) => {
       
       // Check if user is Partner or Admin
       const { data: profile } = await supabaseClient.from('profiles').select('role').eq('id', partner_id).single();
-      if (profile?.role !== 'Industry/Partner' && profile?.role !== 'Admin' && profile?.role !== 'Super Admin') {
+      if (profile?.role !== 'Industry/Partner' && profile?.role !== 'Super Admin') {
         return res.status(403).json({ error: 'Only Industry Partners or Administrators can post challenges.' });
       }
   
@@ -112,7 +112,7 @@ export const registerChallengesRoutes = (app: Express) => {
       }
   
       const { data: profile } = await supabaseClient.from('profiles').select('role').eq('id', userId).single();
-      const isAdmin = profile?.role === 'Admin' || profile?.role === 'Super Admin';
+      const isAdmin = profile?.role === 'Super Admin';
   
       if (challenge.partner_id !== userId && !isAdmin) {
         return res.status(403).json({ error: 'Unauthorized to modify this challenge.' });
@@ -160,7 +160,7 @@ export const registerChallengesRoutes = (app: Express) => {
       }
   
       const { data: profile } = await supabaseClient.from('profiles').select('role').eq('id', userId).single();
-      const isAdmin = profile?.role === 'Admin';
+      const isAdmin = profile?.role === 'Super Admin';
   
       if (challenge.partner_id !== userId && !isAdmin) {
         return res.status(403).json({ error: 'Unauthorized.' });
@@ -529,7 +529,7 @@ export const registerChallengesRoutes = (app: Express) => {
         return res.status(404).json({ error: 'Match record not found.' });
       }
   
-       if (!canMutateMatch(userId, match.candidate_user_id, match.partner_user_id, ['Admin', 'Super Admin'].includes((req as any).userRole))) {
+       if (!canMutateMatch(userId, match.candidate_user_id, match.partner_user_id, (req as any).userRole === 'Super Admin')) {
         return res.status(403).json({ error: 'Unauthorized to update this match status.' });
       }
   

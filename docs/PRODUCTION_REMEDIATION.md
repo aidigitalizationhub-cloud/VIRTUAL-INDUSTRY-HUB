@@ -2,6 +2,8 @@
 
 This document is the production gate for the current implementation. The application code is Better Auth-only for protected API identity, while Supabase remains the PostgreSQL, RLS, vector, and storage provider.
 
+The complete feature implementation specification is `APPROVED_FIXES_IMPLEMENTATION.md`. Use it alongside this document for the role migration, email verification, disclosure-request, and project-removal changes.
+
 ## Required Migration Order
 
 Take a tested database backup before any step. Run each item in the Supabase SQL Editor and stop on errors.
@@ -25,9 +27,10 @@ Take a tested database backup before any step. Run each item in the Supabase SQL
 5. Deploy the server-side Better Auth authorization path and verify login, reset, logout, role resolution, profile access, and protected API authorization.
 6. Run `supabase_better_auth_migration.sql` to replace `auth.uid()`-based policies/functions with Better Auth request-claim helpers.
 7. Run `supabase_production_security.sql`. This is the non-destructive hardening patch for existing data.
-8. Run `supabase_rls_verify.sql` again and stop on any exception.
-9. Only after live verification, disable Supabase Auth as an application login path.
-10. Run `supabase_advisor_security_fix.sql` and then `supabase_advisor_warning_fix.sql`. Migrate legacy browser matching calls before enabling the matching RPC revokes.
+8. Run `supabase_better_auth_account_type.sql` and `supabase_project_removal_workflow.sql` for the current application release.
+9. Run `supabase_rls_verify.sql` again and stop on any exception.
+10. Only after live verification, disable Supabase Auth as an application login path.
+11. Run `supabase_advisor_security_fix.sql` and then `supabase_advisor_warning_fix.sql`. Migrate legacy browser matching calls before enabling the matching RPC revokes.
 
 The news strictness migration is separate: run `news_status_strict.sql` after backup to backfill NULL statuses to Draft, restrict public reads to explicit `Published`, and enforce `NOT NULL` + `Draft/Published` check. Re-run `supabase_rls_verify.sql` and the Advisor afterwards.
 

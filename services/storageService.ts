@@ -3,7 +3,7 @@ import { Project, NewsItem, User, UserRole, AccountDeletionRecord, AiDecision } 
 import { supabase } from '../lib/supabase';
 import { EmbeddingService } from './embeddingService';
 import { decryptMessage } from '../lib/cryptoService';
-import { deleteJson, getJson, postJson, putJson } from '../lib/api';
+import { deleteJson, getJson, patchJson, postJson, putJson } from '../lib/api';
 import { getAuthUser } from '../lib/auth-client';
 import { validateStorageUpload } from '../lib/uploadGuard';
 
@@ -146,11 +146,12 @@ export const StorageService = {
   },
 
   // Projects CRUD
-  getProjects: async (): Promise<Project[]> => {
+  getProjects: async (options?: { throwOnError?: boolean }): Promise<Project[]> => {
     try {
       const { projects } = await getJson<{ projects: Project[] }>('/api/public-projects');
       return await StorageService.signProjectUrls(projects || [], false);
     } catch (e) {
+      if (options?.throwOnError) throw e;
       return [];
     }
   },
@@ -165,7 +166,7 @@ export const StorageService = {
       let isAdmin = false;
       if (userId) {
         const { data: profile } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
-        isAdmin = profile?.role === 'Admin';
+        isAdmin = profile?.role === UserRole.SuperAdmin;
       }
 
       const { data, error } = await supabase
@@ -215,7 +216,7 @@ export const StorageService = {
     }
   },
 
-  getMyProjects: async (userId: string): Promise<Project[]> => {
+  getMyProjects: async (userId: string, options?: { throwOnError?: boolean }): Promise<Project[]> => {
     if (!userId) return [];
     try {
       const { projects } = await getJson<{ projects: Project[] }>('/api/projects/mine');
@@ -226,6 +227,7 @@ export const StorageService = {
       // signed URLs for the technical brief & requested documents.
       return await StorageService.signProjectUrls(data, false);
     } catch (e) {
+      if (options?.throwOnError) throw e;
       return [];
     }
   },
@@ -248,7 +250,7 @@ export const StorageService = {
           .select('role')
           .eq('id', currentUserId)
           .maybeSingle();
-        if (profile?.role === 'Admin') {
+        if (profile?.role === UserRole.SuperAdmin) {
           isAdmin = true;
         }
       }
@@ -369,6 +371,10 @@ export const StorageService = {
     return true;
   },
 
+  requestProjectRemoval: async (projectId: string, reason?: string) => {
+    return postJson<{ success: boolean; message: string }>(`/api/projects/${encodeURIComponent(projectId)}/removal-request`, { reason });
+  },
+
   // Bookmarks
   toggleBookmark: async (userId: string, projectId: string): Promise<boolean> => {
     const { bookmarked } = await postJson<{ bookmarked: boolean }>('/api/bookmarks/toggle', { projectId });
@@ -381,7 +387,7 @@ export const StorageService = {
     return bookmarked;
   },
 
-  getBookmarks: async (userId: string): Promise<Project[]> => {
+  getBookmarks: async (userId: string, options?: { throwOnError?: boolean }): Promise<Project[]> => {
     if (!userId) return [];
     
     try {
@@ -396,7 +402,7 @@ export const StorageService = {
         .select('role')
         .eq('id', userId)
         .maybeSingle();
-      if (profile?.role === 'Admin') {
+      if (profile?.role === UserRole.SuperAdmin) {
         isAdmin = true;
       }
 
@@ -418,6 +424,7 @@ export const StorageService = {
        return await StorageService.signProjectUrls(sanitized, false);
     } catch (err) {
       console.warn("Failed to retrieve secured bookmarks:", err);
+      if (options?.throwOnError) throw err;
       return [];
     }
   },
@@ -501,8 +508,8 @@ export const StorageService = {
   },
 
   // Expression of Interest (EOI) / Messaging System (Full Duplex)
-  submitEOI: async (project_id: string | null, user_name: string, message: string, recipient_id?: string, metric: 'expressions_of_interest' | 'requests' = 'expressions_of_interest') => {
-    await postJson('/api/eois', { projectId: project_id, message, recipientId: recipient_id, metric });
+  submitEOI: async (project_id: string | null, user_name: string, message: string, recipient_id?: string, metric: 'expressions_of_interest' | 'requests' = 'expressions_of_interest', disclosure_id?: string | null) => {
+    await postJson('/api/eois', { projectId: project_id, disclosureId: disclosure_id || undefined, message, recipientId: recipient_id, metric });
   },
 
   getUnreadCount: async (userId: string): Promise<number> => {
@@ -557,7 +564,7 @@ export const StorageService = {
       
       if (!pError && profiles) {
         profiles.forEach(p => {
-          if (p.role === 'Admin') {
+          if (p.role === UserRole.SuperAdmin) {
             adminUserIds.add(p.id);
           }
         });
@@ -586,7 +593,7 @@ export const StorageService = {
     await postJson('/api/eois/read-thread', { partnerId, projectId: threadId });
   },
 
-  getEOIsForPI: async (userId: string) => {
+  getEOIsForPI: async (userId: string, options?: { throwOnError?: boolean }) => {
     if (!userId) return [];
     try {
       const { eois: data } = await getJson<{ eois: any[] }>('/api/eois/received');
@@ -603,7 +610,7 @@ export const StorageService = {
       
       if (!pError && profiles) {
         profiles.forEach(p => {
-          if (p.role === 'Admin') {
+          if (p.role === UserRole.SuperAdmin) {
             adminUserIds.add(p.id);
           }
         });
@@ -621,6 +628,7 @@ export const StorageService = {
     return data;
     } catch (e) {
       console.error("Error in getEOIsForPI:", e);
+      if (options?.throwOnError) throw e;
       return [];
     }
   },
@@ -723,7 +731,7 @@ export const StorageService = {
     await postJson('/api/profile/update', { profile });
   },
 
-  getMatches: async (userId: string, embedding: number[]) => {
+  getMatches: async (userId: string, embedding: number[], options?: { throwOnError?: boolean }) => {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId || '');
     if (!userId || !isUuid || !embedding) return { profiles: [], projects: [] };
 
@@ -736,6 +744,7 @@ export const StorageService = {
       });
     } catch (error) {
       console.warn('Server match lookup failed:', error);
+      if (options?.throwOnError) throw error;
       return { profiles: [], projects: [] };
     }
 
@@ -880,7 +889,7 @@ export const StorageService = {
         let isAdmin = false;
         if (userId) {
           const { data: profile } = await supabase.from('profiles').select('role').eq('id', userId).maybeSingle();
-          if (profile?.role === 'Admin') {
+          if (profile?.role === UserRole.SuperAdmin) {
             isAdmin = true;
           }
         }
@@ -971,6 +980,11 @@ export const StorageService = {
     return response.overview;
   },
 
+  getProjectRemovalRequests: async (): Promise<any[]> => {
+    const response = await getJson<{ removals: any[] }>('/api/admin/project-removals');
+    return response.removals || [];
+  },
+
   verifyAdmin: async (): Promise<boolean> => {
     try {
       const response = await getJson<{ isAdmin: boolean }>('/api/admin/verify');
@@ -1026,17 +1040,9 @@ export const StorageService = {
 
   adminUpdateProfileRole: async (userId: string, role: UserRole | 'TTO/IP') => {
     try {
-      const isAdmin = await StorageService.verifyAdmin();
-      if (!isAdmin) throw new Error("Unauthorized access. Admin privileges required.");
-
-      const { data, error } = await supabase
-        .from('profiles')
-        .update({ role })
-        .eq('id', userId)
-        .select()
-        .single();
-      if (error) throw error;
-      return data;
+      const normalizedRole = role === 'TTO/IP' ? UserRole.TtoIpAdmin : role;
+      const result = await patchJson<{ profile: User }>('/api/admin/users/' + encodeURIComponent(userId) + '/role', { role: normalizedRole });
+      return result.profile;
     } catch (err) {
       console.error('Error updating profile role:', err);
       throw err;

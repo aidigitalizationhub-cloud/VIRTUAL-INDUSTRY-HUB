@@ -8,21 +8,21 @@ describe('IP authorization', () => {
   it('stranger cannot view', () => {
     expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 'u2', viewerRole: 'Researcher' })).toBe(false);
   });
-  it('admin and TTO can view', () => {
-    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 'a', viewerRole: 'Admin' })).toBe(true);
-    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO' })).toBe(true);
+  it('Super Admin and TTO/IP Admin can view', () => {
+    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 'a', viewerRole: 'Super Admin' })).toBe(true);
+    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO/IP Admin' })).toBe(true);
   });
   it('limits status-aware TTO access to TTO review states', () => {
-    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO', disclosureStatus: 'tto_review' })).toBe(true);
-    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO', disclosureStatus: 'super_admin_review' })).toBe(true);
-    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO', disclosureStatus: 'admin_review' })).toBe(false);
+    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO/IP Admin', disclosureStatus: 'tto_review' })).toBe(true);
+    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO/IP Admin', disclosureStatus: 'super_admin_review' })).toBe(true);
+    expect(canViewDisclosure({ disclosureResearcherId: 'u1', viewerId: 't', viewerRole: 'TTO/IP Admin', disclosureStatus: 'admin_review' })).toBe(false);
   });
-  it('separates admin, TTO, and super-admin powers', () => {
-    expect(canAdminReview('Admin')).toBe(true);
+  it('separates TTO/IP Admin and Super Admin powers', () => {
+    expect(canAdminReview('Super Admin')).toBe(true);
     expect(canAdminReview('Researcher')).toBe(false);
-    expect(canTtoReview('TTO')).toBe(true);
+    expect(canTtoReview('TTO/IP Admin')).toBe(true);
     expect(canTtoReview('Researcher')).toBe(false);
     expect(canDecidePublication('Super Admin')).toBe(true);
-    expect(canDecidePublication('TTO')).toBe(false);
+    expect(canDecidePublication('TTO/IP Admin')).toBe(false);
   });
 });

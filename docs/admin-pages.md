@@ -2,7 +2,7 @@
 
 ## Route Map
 
-All admin pages are rendered inside the protected `/dashboard/*` workspace. Admin and Super Admin roles are allowed to use the following canonical routes:
+All administrative pages are rendered inside the protected `/dashboard/*` workspace. TTO/IP Admins have limited access to the overview and disclosure detail/review pages. Super Admins may use every administrative route:
 
 | Route | Purpose | UI source |
 | --- | --- | --- |
@@ -19,10 +19,10 @@ The admin sidebar links to every route above. Disclosure detail routes under `/d
 ## Access Rules
 
 - Unauthenticated users are redirected to the public landing page.
-- Admin and Super Admin users are redirected from `/dashboard` to `/dashboard/admin/overview`.
-- TTO roles can access `/dashboard/tto/disclosures` and its detail pages, but not admin routes.
+- TTO/IP Admin users are redirected to `/dashboard/admin/overview` and may open disclosure detail/review pages only.
+- Super Admin users are redirected from `/dashboard` to `/dashboard/admin/overview` and may access all administrative routes.
 - Unknown admin route segments are rejected by the client route guard and redirected to the admin landing page.
-- Server-side admin operations accept both `Admin` and `Super Admin`; the UI is not the authorization boundary.
+- Server-side authorization is the security boundary. TTO/IP Admin operations are limited to review actions; Super Admin operations include final decisions, user management, and deletion.
 
 ## Verification Checklist
 

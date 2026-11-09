@@ -2,9 +2,10 @@ import type { NextFunction, Request, Response } from 'express';
 import { auth, markPasswordResetComplete } from '../../lib/auth';
 import { getServiceClient } from '../db/supabase';
 import { getSupabaseClient } from '../db/supabase';
+import { isSelfAssignableAccountType } from '../../lib/accountTypes';
 
 export const Roles = {
-  Admin: 'Admin',
+  TtoIpAdmin: 'TTO/IP Admin',
   SuperAdmin: 'Super Admin',
   IndustryPartner: 'Industry/Partner',
   Researcher: 'Researcher',
@@ -12,7 +13,9 @@ export const Roles = {
   Investor: 'Investor',
 } as const;
 
-export const isAdminRole = (role: unknown): boolean => role === Roles.Admin || role === Roles.SuperAdmin;
+export const isTtoIpAdminRole = (role: unknown): boolean => role === Roles.TtoIpAdmin;
+export const isSuperAdminRole = (role: unknown): boolean => role === Roles.SuperAdmin;
+export const isAdminRole = isSuperAdminRole;
 
 export const SELF_ASSIGNABLE_ROLES = new Set([
   Roles.IndustryPartner,
@@ -44,6 +47,9 @@ export const authenticateUser = async (req: Request, res: Response, next: NextFu
     if (!session?.user) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
+    if ((session.user as any).emailVerified !== true) {
+      return res.status(403).json({ error: 'Email verification is required before using the application.', code: 'EMAIL_VERIFICATION_REQUIRED' });
+    }
 
     (req as any).user = session.user;
     (req as any).userToken = null;
@@ -66,6 +72,15 @@ export const authenticateUser = async (req: Request, res: Response, next: NextFu
         if (profile?.id) {
           (req as any).resolvedProfileId = profile.id;
         }
+      }
+      const verifiedAccountType = (session.user as any).accountType;
+       if (!profile && (session.user as any).emailVerified === true && isSelfAssignableAccountType(verifiedAccountType) && SELF_ASSIGNABLE_ROLES.has(verifiedAccountType)) {
+        const { data: createdProfile, error: profileError } = await svc
+          .from('profiles')
+          .insert({ id: session.user.id, email: session.user.email, name: session.user.name, role: verifiedAccountType })
+          .select('id, role')
+          .maybeSingle();
+        if (!profileError) profile = createdProfile;
       }
       (req as any).userRole = profile?.role || 'Guest';
     } else {

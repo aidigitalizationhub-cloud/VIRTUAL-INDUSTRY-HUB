@@ -43,3 +43,7 @@ service-account*.json
 
 # OS noise
 Thumbs.db
+
+# Browser UI test artifacts
+test-results/
+playwright-report/

@@ -17,8 +17,14 @@ const contributorText = (contributors: Contributor[]): string => contributors
 export const DisclosureQuestions: React.FC<{
   answers: AnswerMap;
   onChange: (next: AnswerMap) => void;
-}> = ({ answers, onChange }) => {
+  researcherName?: string;
+  questionKey?: string;
+}> = ({ answers, onChange, researcherName = 'Researcher', questionKey }) => {
   const [step, setStep] = useState(0);
+  useEffect(() => {
+    const index = IP_QUESTIONS.findIndex((question) => question.key === questionKey);
+    if (index >= 0) setStep(index);
+  }, [questionKey]);
   const [contributors, setContributors] = useState<Contributor[]>(() => {
     const raw = answers.contributors?.text || answers.contributors?.value || '';
     const parsed = parseContributors(String(raw));
@@ -49,6 +55,11 @@ export const DisclosureQuestions: React.FC<{
   const next = () => { if (validCurrent && step < IP_QUESTIONS.length - 1) setStep((value) => value + 1); };
   const chooseOption = (value: 'yes' | 'no' | 'not_sure') => {
     setAnswer(question.key, value);
+    if (question.key === 'sole_researcher' && value === 'yes') {
+      const ownContributor = [{ name: researcherName.trim() || 'Researcher', role: 'Researcher' }];
+      setContributors(ownContributor);
+      onChange({ ...answers, sole_researcher: { value }, contributors: { value: contributorText(ownContributor), text: contributorText(ownContributor) } });
+    }
     window.setTimeout(() => { if (step < IP_QUESTIONS.length - 1) setStep((value) => value + 1); }, 220);
   };
   const previous = () => setStep((value) => Math.max(0, value - 1));

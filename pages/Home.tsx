@@ -8,9 +8,12 @@ import { StorageService } from '../services/storageService';
 import { Tr } from '../components/Tr';
 import { safeExternalUrl } from '../lib/urlSafety';
 import ImageWithFallback from '../components/ImageWithFallback';
+import { useReducedMotion } from 'motion/react';
 
 const Home: React.FC = () => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const reducedMotion = useReducedMotion();
   const [marketReadyProducts, setMarketReadyProducts] = useState<Project[]>([]);
   const [showcaseProjects, setShowcaseProjects] = useState<Project[]>([]);
   const [latestNews, setLatestNews] = useState<NewsItem[]>([]);
@@ -41,12 +44,16 @@ const Home: React.FC = () => {
 
     fetchData();
 
+  }, []);
+
+  useEffect(() => {
+    if (heroPaused || reducedMotion) return;
     const interval = setInterval(() => {
       setCurrentImageIndex((prevIndex) => (prevIndex + 1) % HERO_IMAGES.length);
     }, 6000); 
 
     return () => clearInterval(interval);
-  }, []);
+  }, [heroPaused, reducedMotion]);
 
   const handleCategoryClick = (area: ResearchArea) => {
     navigate(`/projects?track=${encodeURIComponent(area)}`);
@@ -59,10 +66,12 @@ const Home: React.FC = () => {
       
       {/* HERO SECTION */}
       <div className="relative bg-ug-navy overflow-hidden min-h-[500px] sm:min-h-[650px] md:min-h-[750px] flex items-center py-16 sm:py-20">
-        {HERO_IMAGES.map((img, index) => (
+        {[HERO_IMAGES[currentImageIndex]].map((img) => (
            <ImageWithFallback
-              key={index}
-              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-1000 ease-in-out ${index === currentImageIndex ? 'opacity-65 scale-100' : 'opacity-0 scale-105'}`}
+              key={img}
+              loading="eager"
+              fetchPriority={currentImageIndex === 0 ? 'high' : 'auto'}
+              className="absolute inset-0 h-full w-full object-cover object-center opacity-65"
               src={img}
               alt=""
               aria-hidden="true"
@@ -77,7 +86,7 @@ const Home: React.FC = () => {
                <span className="h-0.5 w-8 sm:w-12 bg-ug-teal"></span>
                <span className="text-[11px] sm:text-xs font-semibold text-ug-teal tracking-[0.3em] sm:tracking-[0.4em]"><Tr text="LIVE TRACK: Innovation Hub" /></span>
             </div>
-            <h1 className="text-3xl sm:text-4xl md:text-3xl font-bold text-white tracking-tight leading-tight mb-3 sm:mb-4">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-white tracking-tight leading-tight mb-3 sm:mb-4">
               <Tr text={heroCaptions[currentImageIndex].title} />
             </h1>
             <p className="text-sm sm:text-lg md:text-xl text-gray-100 mb-6 sm:mb-8 max-w-2xl font-medium leading-relaxed drop-shadow-md">
@@ -85,8 +94,9 @@ const Home: React.FC = () => {
             </p>
             <div className="flex flex-wrap gap-4">
               <Link to="/projects" className="bg-ug-teal text-white px-7 py-3 sm:px-9 sm:py-3.5 rounded-xl font-semibold text-xs sm:text-sm tracking-wide hover:bg-white hover:text-ug-teal transition-all shadow-lg flex items-center gap-2 sm:gap-3">
-                <Tr text="Explore The Pipeline" /> <ArrowRight size={18} />
-              </Link>
+               <Tr text="Explore The Pipeline" /> <ArrowRight size={18} />
+               </Link>
+               <button type="button" onClick={() => setHeroPaused((value) => !value)} aria-pressed={heroPaused || Boolean(reducedMotion)} disabled={Boolean(reducedMotion)} className="min-h-11 rounded-xl border border-white/40 px-4 py-3 text-sm font-semibold text-white disabled:opacity-70">{reducedMotion ? 'Motion reduced' : heroPaused ? 'Resume slideshow' : 'Pause slideshow'}</button>
             </div>
           </div>
         </div>

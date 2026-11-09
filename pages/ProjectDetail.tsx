@@ -4,10 +4,10 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, DollarSign, TrendingUp, 
   Users, Bookmark, FileText, CheckCircle2, AlertCircle, Send, Check, Image as ImageIcon, Lock, Download, Loader2, User as UserIcon, ExternalLink, Share2, MessageSquare, X,
-  Briefcase, Lightbulb, FileCode, GraduationCap, Key, Clock, Edit, Trash2
+  Briefcase, Lightbulb, FileCode, GraduationCap, Key, Clock
 } from 'lucide-react';
 import { StorageService } from '../services/storageService';
-import { Project, ProjectStatus, User, Visibility, ResearchArea, UserRole } from '../types';
+import { Project, ProjectStatus, User, Visibility, ResearchArea } from '../types';
 import { getAuthUser } from '../lib/auth-client';
 import { useToast } from '../contexts/ToastContext';
 import { Tr } from '../components/Tr';
@@ -298,19 +298,6 @@ const ProjectDetail: React.FC = () => {
     return () => clearInterval(interval);
   }, [revealCleared, id, currentUserProfile?.id]);
 
-  const handleDeleteProject = async () => {
-    if (!window.confirm("Are you sure you want to permanently withdraw this research project from the platform? This cannot be undone.")) return;
-    try {
-      if (project?.id) {
-        await StorageService.deleteProject(project.id);
-        showToast("Project successfully withdrawn and removed from catalog.", "success");
-        navigate('/projects');
-      }
-    } catch (err: any) {
-      showToast(err.message || "Failed to delete project", "error");
-    }
-  };
-
   const handleShare = async () => {
     try {
       if (navigator.share) {
@@ -522,18 +509,6 @@ const ProjectDetail: React.FC = () => {
                 <MessageSquare size={20} className="text-white" />
                 <span className="text-white font-bold text-xs md:text-sm uppercase tracking-wide leading-tight text-left"><Tr text="Connect with PI" /></span>
               </button>
-              {(currentUserProfile?.id === project.owner_id || currentUserProfile?.role === UserRole.Admin) && (
-                <>
-                  <button onClick={() => setIsEditModalOpen(true)} className="px-6 md:px-8 h-11 md:h-12 bg-white text-ug-navy hover:bg-gray-100 rounded-2xl shadow-xl flex items-center justify-center gap-2.5 transition-all active:scale-95 border border-gray-200 cursor-pointer">
-                    <Edit size={18} className="text-[#0092B0]" />
-                    <span className="font-semibold text-[11px] md:text-[11px] tracking-wider text-ug-navy text-left leading-tight"><Tr text="Manage Disclosure" /></span>
-                  </button>
-                  <button onClick={handleDeleteProject} className="px-6 md:px-8 h-11 md:h-12 bg-red-600 hover:bg-red-700 text-white rounded-2xl shadow-xl flex items-center justify-center gap-2.5 transition-all active:scale-95 border border-red-500 cursor-pointer">
-                    <Trash2 size={18} className="text-white" />
-                    <span className="font-semibold text-[11px] md:text-[11px] tracking-wider text-left leading-tight text-white"><Tr text="Withdraw Record" /></span>
-                  </button>
-                </>
-              )}
             </div>
           </div>
         </div>

@@ -43,7 +43,7 @@ export const registerNewsRoutes = (app: Express) => {
     return res.json({ lastSync: data?.[0]?.created_at || null });
   });
 
-  app.post('/api/admin/news', authenticateUser, requireRole(Roles.Admin, Roles.SuperAdmin), validateBody(adminNewsRequestSchema), async (req, res) => {
+  app.post('/api/admin/news', authenticateUser, requireRole(Roles.SuperAdmin), validateBody(adminNewsRequestSchema), async (req, res) => {
     try {
       const db = getServiceClient();
       if (!db) return res.status(503).json({ error: serviceClientConfigError() });
@@ -86,7 +86,7 @@ export const registerNewsRoutes = (app: Express) => {
     }
   });
 
-  app.delete('/api/admin/news/:id', authenticateUser, requireRole(Roles.Admin, Roles.SuperAdmin), async (req, res) => {
+  app.delete('/api/admin/news/:id', authenticateUser, requireRole(Roles.SuperAdmin), async (req, res) => {
     const db = getServiceClient();
     if (!db) return res.status(503).json({ error: serviceClientConfigError() });
     const { error } = await db.from('news').delete().eq('id', req.params.id);

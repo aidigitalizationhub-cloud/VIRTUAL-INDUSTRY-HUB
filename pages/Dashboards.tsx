@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useRef, lazy, Suspense } from 'react';
 import { UserRole, Project, User } from '../types';
 import { StorageService } from '../services/storageService';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -7,11 +7,12 @@ import { AlertCircle, Zap, Target, Sparkles } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { supabase } from '../lib/supabase';
 import { dashboardLandingPath, hasDashboardCapability, isDashboardPathAllowed, isTtoRole, legacyDashboardTabPath, type AdminPage, type DashboardTab } from '../lib/dashboardRouting';
-import { DashboardSidebar, MobileNav as DashboardMobileNav } from '../components/dashboard/DashboardNavigation';
+import { DashboardSidebar, MobileNav as DashboardMobileNav, type AdminSubTab } from '../components/dashboard/DashboardNavigation';
 import { DashboardHeader } from '../components/dashboard/DashboardHeader';
 import { ProfileInsight } from '../components/dashboard/ProfileInsight';
 import { ProfileSettings } from '../components/dashboard/ProfileSettings';
 import { ProjectFormModal } from '../components/dashboard/ProjectFormModal';
+import { messagesWorkspacePath } from '../lib/workspaceLinks';
 
 const Onboarding = lazy(() => import('./Onboarding').then((module) => ({ default: module.Onboarding })));
 const AdminDashboard = lazy(() => import('../components/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
@@ -33,10 +34,22 @@ const AdminProjectsPage = lazy(() => import('./dashboard/admin/AdminProjectsPage
 const AdminUsersPage = lazy(() => import('./dashboard/admin/AdminUsersPage').then((module) => ({ default: module.AdminUsersPage })));
 
 const DashboardPageFallback = () => (
-  <div className="py-16 flex items-center justify-center text-[11px] font-semibold tracking-[0.2em] text-ug-teal uppercase">
+  <div role="status" className="py-12 flex items-center justify-center text-sm font-medium text-slate-500">
     Loading workspace...
   </div>
 );
+
+const DashboardRouteFocus = ({ pathname, workspaceRef }: { pathname: string; workspaceRef: React.RefObject<HTMLElement | null> }) => {
+  useLayoutEffect(() => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    workspace.scrollTop = 0;
+    const heading = workspace.querySelector<HTMLElement>('h1, h2') || workspace;
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [pathname, workspaceRef]);
+  return null;
+};
 
 // --- DASHBOARD WRAPPER ---
 interface DashboardProps {
@@ -55,8 +68,11 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
   const navigate = useNavigate();
   const location = useLocation();
   const { showToast } = useToast();
-  const [activeTab, setActiveTabState] = useState<DashboardTab>('overview');
-  const [adminSubTab, setAdminSubTabState] = useState<'metrics' | 'users' | 'disclosures' | 'projects' | 'news' | 'logs' | 'decisions'>('metrics');
+  const genericTab = location.pathname.split('/')[2];
+  const activeTab: DashboardTab = ['overview', 'matches', 'messages', 'profile'].includes(genericTab) ? genericTab as DashboardTab : 'overview';
+  const adminTabs: Record<string, AdminSubTab> = { overview: 'metrics', users: 'users', disclosures: 'disclosures', projects: 'projects', news: 'news', audit: 'logs', decisions: 'decisions' };
+  const adminSubTab = adminTabs[location.pathname.split('/')[3]] || 'metrics';
+  const workspaceRef = useRef<HTMLElement>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [localUser, setLocalUser] = useState<User | null>(user);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
@@ -65,13 +81,11 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
   const [localInitialThreadId, setLocalInitialThreadId] = useState<string | null>(null);
   const [autoOpenCreateChallenge, setAutoOpenCreateChallenge] = useState(false);
 
-  const setActiveTab = (tab: DashboardTab) => {
-    setActiveTabState(tab);
-    navigate(`/dashboard/${tab}`);
-  };
+  const setActiveTab = useCallback((tab: DashboardTab) => {
+    navigate(tab === 'overview' ? dashboardLandingPath(role) : `/dashboard/${tab}`);
+  }, [navigate, role]);
 
   const setAdminSubTab = (tab: 'metrics' | 'users' | 'disclosures' | 'projects' | 'news' | 'logs' | 'decisions') => {
-    setAdminSubTabState(tab);
     const segment: Record<typeof tab, AdminPage> = {
       metrics: 'overview',
       users: 'users',
@@ -87,7 +101,7 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
   // Canonical nested URLs are authoritative. Legacy ?tab= links redirect once.
   useEffect(() => {
     if (!isDashboardPathAllowed(role, location.pathname)) {
-      navigate('/dashboard/overview', { replace: true });
+      navigate(dashboardLandingPath(role), { replace: true });
       return;
     }
     const params = new URLSearchParams(location.search);
@@ -102,45 +116,31 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
       navigate(dashboardLandingPath(role), { replace: true });
       return;
     }
-    const genericTab = location.pathname.split('/')[2];
-    if (['overview', 'matches', 'messages', 'profile'].includes(genericTab)) {
-      setActiveTabState(genericTab as DashboardTab);
-      return;
-    }
-    if (genericTab === 'admin') {
-      const adminPage = location.pathname.split('/')[3] || 'overview';
-      const mapped: Record<string, typeof adminSubTab> = {
-        overview: 'metrics', users: 'users', disclosures: 'disclosures', projects: 'projects',
-        news: 'news', audit: 'logs', decisions: 'decisions',
-      };
-      setActiveTabState('overview');
-      setAdminSubTabState(mapped[adminPage] || 'metrics');
-    }
   }, [location.pathname, location.search, navigate, role]);
 
   useEffect(() => {
     if (initialThreadId) {
-      setActiveTab('messages');
+      setLocalInitialThreadId(initialThreadId === 'all' ? null : initialThreadId);
+      if (location.pathname !== '/dashboard/messages') navigate(messagesWorkspacePath({ targetId: initialThreadId }));
       if (onThreadHandled) onThreadHandled();
     }
-  }, [initialThreadId, onThreadHandled]);
+  }, [initialThreadId, onThreadHandled, location.pathname, navigate]);
 
   useEffect(() => {
     setLocalUser(user);
-    const userId = user?.id;
-    if (userId) {
-       StorageService.getUnreadCount(userId).then(setInternalUnread).catch(() => {});
-    }
   }, [user]);
 
   useEffect(() => {
     const userId = localUser?.id || user?.id;
-    if (!userId) return;
+    if (!userId || activeTab === 'messages' || isTtoRole(role)) return;
+    let active = true;
+    const loadUnread = () => StorageService.getUnreadCount(userId).then(count => { if (active) setInternalUnread(count); }).catch(() => {});
+    void loadUnread();
     const interval = setInterval(() => {
-       StorageService.getUnreadCount(userId).then(setInternalUnread).catch(() => {});
+      if (!document.hidden) void loadUnread();
     }, 30000);
-    return () => clearInterval(interval);
-  }, [localUser?.id, user?.id]);
+    return () => { active = false; clearInterval(interval); };
+  }, [localUser?.id, user?.id, activeTab, role]);
 
   const [internalUnread, setInternalUnread] = useState(0);
 
@@ -232,7 +232,7 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
                         : null;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50">
+    <div className="flex h-dvh overflow-hidden bg-slate-50">
       <DashboardSidebar 
         role={role} 
         user={localUser} 
@@ -257,8 +257,8 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
           onLogout={handleLogout}
           onNavigate={navigate}
         />
-        <main className="flex-1 w-full overflow-y-auto bg-slate-50">
-          <div className="mx-auto w-full max-w-[1440px] space-y-5 px-4 py-5 pb-24 sm:space-y-7 sm:px-6 sm:py-7 lg:px-10 lg:py-8 lg:pb-10">
+        <section ref={workspaceRef} tabIndex={-1} aria-label="Workspace content" className="flex-1 w-full overflow-y-auto bg-slate-50">
+          <div className="mx-auto w-full max-w-[1440px] space-y-5 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:space-y-7 sm:px-6 sm:pt-7 lg:px-10 lg:pt-8 lg:pb-10">
           <Suspense fallback={<DashboardPageFallback />}>
           {routedWorkspace || <>
           {activeTab === 'overview' && (
@@ -286,7 +286,7 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
                   isInvestor={role === UserRole.Investor}
                 />
               )}
-              {(role === UserRole.Admin || isTtoRole(role)) && (
+              {(role === UserRole.SuperAdmin || isTtoRole(role)) && (
                  <AdminDashboard 
                    user={localUser} 
                    onRefresh={refreshProfile} 
@@ -313,28 +313,28 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
             <MessagesPage 
               user={localUser} 
               initialThreadId={localInitialThreadId || initialThreadId} 
-              onResetInitialThread={() => setLocalInitialThreadId(null)} 
+               onResetInitialThread={() => setLocalInitialThreadId(null)}
+               onUnreadChange={setInternalUnread}
             />
           )}
           {activeTab === 'profile' && (
-            <div className="space-y-6 md:space-y-10 animate-fade-in">
-              <div className="flex flex-col sm:flex-row gap-4 sm:items-center sm:justify-between border-b border-slate-200 pb-6 md:pb-8">
+            <div className="space-y-4 animate-fade-in">
+              <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 xl:flex-row xl:items-center xl:justify-between">
                 <div>
-                   <div className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.24em] text-ug-teal"><span className="h-1.5 w-1.5 rounded-full bg-ug-teal" /> Account workspace</div>
-                   <h2 className="text-xl font-bold tracking-tight text-ug-navy sm:text-2xl md:text-3xl">Profile & identity</h2>
-                   <p className="mt-1 text-[11px] font-semibold tracking-[0.2em] text-gray-400 sm:tracking-[0.35em]">Verified Hub Identity Management</p>
+                   <h2 className="text-xl font-bold tracking-tight text-ug-navy sm:text-2xl">Profile & identity</h2>
+                   <p className="mt-1 text-sm text-slate-500">Manage your profile and matching preferences.</p>
                 </div>
                 {!isRerunningOnboarding && (
-                  <div className="flex w-full sm:w-auto bg-slate-100 p-1 rounded-xl sm:rounded-2xl shadow-inner">
+                  <div className="grid w-full grid-cols-2 rounded-xl bg-slate-100 p-1 xl:w-auto">
                     <button 
                       onClick={() => setProfileMode('identity')}
-                       className={`flex-1 sm:flex-none px-4 sm:px-8 py-2 sm:py-3 rounded-lg sm:rounded-2xl text-[11px] sm:text-[11px] font-semibold tracking-wide transition-all ${profileMode === 'identity' ? 'bg-ug-navy text-white shadow-xl' : 'text-slate-500 hover:text-ug-navy'}`}
+                       className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${profileMode === 'identity' ? 'bg-ug-navy text-white' : 'text-slate-600 hover:text-ug-navy'}`}
                     >
                       Identity & Narrative
                     </button>
                     <button 
                       onClick={() => setProfileMode('insights')}
-                       className={`flex-1 sm:flex-none px-4 sm:px-8 py-2 sm:py-3 rounded-lg sm:rounded-2xl text-[11px] sm:text-[11px] font-semibold tracking-wide transition-all ${profileMode === 'insights' ? 'bg-ug-navy text-white shadow-xl' : 'text-slate-500 hover:text-ug-navy'}`}
+                       className={`min-h-11 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${profileMode === 'insights' ? 'bg-ug-navy text-white' : 'text-slate-600 hover:text-ug-navy'}`}
                     >
                       AI Research Analysis
                     </button>
@@ -360,21 +360,21 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
               ) : (
                 <>
                   {!localUser?.ai_profile && (
-                    <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/60 p-6 md:p-8 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-6 md:gap-6 shadow-sm">
-                      <div className="flex gap-4 items-start">
-                        <div className="w-12 h-12 bg-amber-500/10 text-amber-600 rounded-2xl flex items-center justify-center shrink-0">
-                          <AlertCircle size={24} />
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-3">
+                      <div className="flex gap-3 items-start">
+                        <div className="w-8 h-8 bg-amber-500/10 text-amber-700 rounded-lg flex items-center justify-center shrink-0">
+                          <AlertCircle size={18} />
                         </div>
-                        <div className="space-y-1 text-center md:text-left">
+                        <div className="space-y-1 text-left">
                           <h4 className="text-sm font-bold text-ug-navy  ">Complete Your AI Match Profile</h4>
                           <p className="text-xs text-gray-500 font-medium leading-relaxed">
-                            You currently do not have an active AI Match Profile. Industry delegates, researchers, and students rely on accurate AI recommendations to discover you. Complete the interactive setup to get matched!
+                            Complete your matching profile to help researchers and industry partners discover you.
                           </p>
                         </div>
                       </div>
                       <button 
                         onClick={() => setIsRerunningOnboarding(true)}
-                        className="w-full md:w-auto bg-amber-600 hover:bg-amber-750 text-white px-8 py-3.5 rounded-2xl font-semibold text-[11px] tracking-wide transition shadow-md active:scale-95 duration-150 shrink-0 flex items-center justify-center gap-2"
+                        className="min-h-11 w-full xl:w-auto bg-ug-navy hover:bg-ug-teal text-white px-4 py-2.5 rounded-lg font-semibold text-xs transition-colors shrink-0 flex items-center justify-center gap-2"
                       >
                         <Sparkles size={14} /> Start Interactive Onboarding
                       </button>
@@ -451,9 +451,10 @@ const Dashboards: React.FC<DashboardsProps> = ({ role, user, initialThreadId, on
             </div>
           )}
           </>}
+          <DashboardRouteFocus pathname={location.pathname} workspaceRef={workspaceRef} />
           </Suspense>
         </div>
-      </main>
+      </section>
 
       <DashboardMobileNav role={role} activeTab={activeTab} setActiveTab={setActiveTab} unreadCount={internalUnread} onNavigate={navigate} />
     </div>

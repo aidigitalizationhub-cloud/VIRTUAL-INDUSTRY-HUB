@@ -7,14 +7,14 @@ export const registerEoisRoutes = (app: Express) => {
     try {
       const db = getServiceClient();
       const senderId = (req as any).user.id;
-      const { projectId, message, recipientId, metric = 'expressions_of_interest' } = req.body || {};
+       const { projectId, disclosureId, message, recipientId, metric = 'expressions_of_interest' } = req.body || {};
       if (!db) return res.status(503).json({ error: serviceClientConfigError() });
       if (!message || typeof message !== 'string' || message.length > 10000) return res.status(400).json({ error: 'A valid message is required.' });
       if (metric !== 'expressions_of_interest' && metric !== 'requests') return res.status(400).json({ error: 'Invalid EOI metric.' });
       let targetRecipient = recipientId || null;
       let validProjectId = null;
       let projectCounters: { expressions_of_interest: number; requests: number } | null = null;
-      if (projectId) {
+       if (projectId) {
         const { data: project } = await db.from('projects').select('id, owner_id, expressions_of_interest, requests').eq('id', projectId).maybeSingle();
         if (!project) return res.status(404).json({ error: 'Project not found.' });
         validProjectId = project.id;
@@ -23,10 +23,18 @@ export const registerEoisRoutes = (app: Express) => {
           expressions_of_interest: Number(project.expressions_of_interest) || 0,
           requests: Number(project.requests) || 0,
         };
-      }
+       }
+       if (disclosureId) {
+         const { data: disclosure, error: disclosureError } = await db.from('ip_disclosures').select('id, project_id, researcher_id').eq('id', disclosureId).maybeSingle();
+         if (disclosureError) throw disclosureError;
+         if (!disclosure || (validProjectId && disclosure.project_id !== validProjectId)) return res.status(400).json({ error: 'Disclosure and project do not match.' });
+         validProjectId = disclosure.project_id || validProjectId;
+         targetRecipient = targetRecipient || disclosure.researcher_id;
+       }
       if (!targetRecipient || targetRecipient === senderId) return res.status(400).json({ error: 'A valid recipient is required.' });
       const { data, error } = await db.from('eois').insert([{
-        project_id: validProjectId,
+         project_id: validProjectId,
+         disclosure_id: disclosureId || null,
         user_name: (req as any).user.name || 'Platform User',
         message: message.trim(),
         read: false,
@@ -153,7 +161,7 @@ export const registerEoisRoutes = (app: Express) => {
       if (typeof status !== 'string' || status.length < 1 || status.length > 100) return res.status(400).json({ error: 'Invalid EOI status.' });
       const { data: eoi } = await db.from('eois').select('sender_id, recipient_id').eq('id', req.params.id).maybeSingle();
       if (!eoi) return res.status(404).json({ error: 'Message not found.' });
-       if (eoi.recipient_id !== userId && !['Admin', 'Super Admin'].includes((req as any).userRole)) return res.status(403).json({ error: 'Only the recipient or an administrator can change this status.' });
+       if (eoi.recipient_id !== userId && (req as any).userRole !== 'Super Admin') return res.status(403).json({ error: 'Only the recipient or an administrator can change this status.' });
       const { error } = await db.from('eois').update({ status }).eq('id', req.params.id);
       if (error) throw error;
       return res.json({ success: true });

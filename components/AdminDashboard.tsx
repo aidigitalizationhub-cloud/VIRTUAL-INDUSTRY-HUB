@@ -15,6 +15,7 @@ import { AdminProjectsSection } from './admin/AdminProjectsSection';
 import { AdminNewsSection } from './admin/AdminNewsSection';
 import { AdminAuditSection } from './admin/AdminAuditSection';
 import { useAdminData } from './admin/useAdminData';
+import { AdminRemovalQueue } from './admin/AdminRemovalQueue';
 
 interface AdminDashboardProps {
   user: User | null;
@@ -51,7 +52,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   } = useAdminData({ overviewOnly, showToast });
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
-  const assignableRoles = [...Object.values(UserRole), 'TTO/IP'] as const;
+  const assignableRoles = Object.values(UserRole) as readonly UserRole[];
   
   // Project Screener filter states
   const [projectSearch, setProjectSearch] = useState('');
@@ -206,9 +207,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Handler for role changes
   const handleRoleChange = async (userId: string, newRole: UserRole | 'TTO/IP') => {
     try {
-      await StorageService.adminUpdateProfileRole(userId, newRole);
-      showToast(`User role elevated to ${newRole}`, "success");
-       setProfiles(prev => prev.map(p => p.id === userId ? { ...p, role: newRole as UserRole } : p));
+      const normalizedRole = newRole === 'TTO/IP' ? UserRole.TtoIpAdmin : newRole;
+      await StorageService.adminUpdateProfileRole(userId, normalizedRole);
+      showToast(`User role elevated to ${normalizedRole}`, "success");
+       setProfiles(prev => prev.map(p => p.id === userId ? { ...p, role: normalizedRole as UserRole } : p));
       if (onRefresh) onRefresh();
     } catch (err) {
       showToast("Failed to transition role", "error");
@@ -722,32 +724,35 @@ Do NOT include any extra conversational text or markdown codeblock wrappers arou
 
           {/* 3. PROJECT SCREENER & MODERATION TAB */}
           {activeSubTab === 'projects' && (
-            <AdminProjectsSection
-              projects={projects}
-              screenerProjects={screenerProjects}
-              projectSearch={projectSearch}
-              projectAreaFilter={projectAreaFilter}
-              projectVisibilityFilter={projectVisibilityFilter}
-              projectStatusFilter={projectStatusFilter}
-              projectSort={projectSort}
-              researchAreas={Object.values(ResearchArea)}
-              visibilityOptions={Object.values(Visibility)}
-              statusOptions={Object.values(ProjectStatus)}
-              onProjectSearchChange={setProjectSearch}
-              onProjectAreaFilterChange={setProjectAreaFilter}
-              onProjectVisibilityFilterChange={setProjectVisibilityFilter}
-              onProjectStatusFilterChange={setProjectStatusFilter}
-              onProjectSortChange={setProjectSort}
-              onClearProjectFilters={() => {
-                setProjectSearch('');
-                setProjectAreaFilter('all');
-                setProjectVisibilityFilter('all');
-                setProjectStatusFilter('all');
-                setProjectSort('newest');
-              }}
-              onProjectStatusChange={handleProjectStatusChange}
-              onDeleteProject={handleDeleteProject}
-            />
+            <>
+              <AdminRemovalQueue />
+              <AdminProjectsSection
+                projects={projects}
+                screenerProjects={screenerProjects}
+                projectSearch={projectSearch}
+                projectAreaFilter={projectAreaFilter}
+                projectVisibilityFilter={projectVisibilityFilter}
+                projectStatusFilter={projectStatusFilter}
+                projectSort={projectSort}
+                researchAreas={Object.values(ResearchArea)}
+                visibilityOptions={Object.values(Visibility)}
+                statusOptions={Object.values(ProjectStatus)}
+                onProjectSearchChange={setProjectSearch}
+                onProjectAreaFilterChange={setProjectAreaFilter}
+                onProjectVisibilityFilterChange={setProjectVisibilityFilter}
+                onProjectStatusFilterChange={setProjectStatusFilter}
+                onProjectSortChange={setProjectSort}
+                onClearProjectFilters={() => {
+                  setProjectSearch('');
+                  setProjectAreaFilter('all');
+                  setProjectVisibilityFilter('all');
+                  setProjectStatusFilter('all');
+                  setProjectSort('newest');
+                }}
+                onProjectStatusChange={handleProjectStatusChange}
+                onDeleteProject={handleDeleteProject}
+              />
+            </>
           )}
 
           {/* 3. NEWS CURATOR SUBTAB */}

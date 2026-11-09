@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1160" viewBox="0 0 1600 1160" role="img" aria-labelledby="title description">
+  <title id="title">Researcher dashboard overview — proposed design</title>
+  <desc id="description">Desktop dashboard concept with University of Ghana navy and teal branding, sidebar navigation, four summary cards, an attention panel, recent projects, saved opportunities, and recent activity. All names, counts, projects, and dates are illustrative sample content.</desc>
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="135%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#18264b" flood-opacity="0.04"/></filter>
+    <style>
+      text { font-family: 'Segoe UI', Arial, sans-serif; }
+      .nav { font-size: 14px; fill: #b9c5da; }
+      .heading { font-size: 19px; font-weight: 700; fill: #18264b; }
+      .body { font-size: 14px; fill: #526178; }
+      .small { font-size: 12px; fill: #69798e; }
+      .label { font-size: 13px; font-weight: 600; fill: #526178; }
+      .link { font-size: 13px; font-weight: 600; fill: #087f83; }
+      .white { fill: #fff; }
+      .card { fill: #fff; stroke: #e3e9f0; }
+      .icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+    <symbol id="grid" viewBox="0 0 24 24"><g class="icon"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></g></symbol>
+    <symbol id="file" viewBox="0 0 24 24"><g class="icon"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></g></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><g class="icon"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path class="icon" d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+    <symbol id="message" viewBox="0 0 24 24"><path class="icon" d="M5 4h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z"/></symbol>
+    <symbol id="bookmark" viewBox="0 0 24 24"><path class="icon" d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4Z"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path class="icon" d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="alert" viewBox="0 0 24 24"><g class="icon"><path d="m12 3 10 18H2Z"/><path d="M12 9v5m0 3v.1"/></g></symbol>
+  </defs>
+
+  <rect width="1600" height="1160" fill="#f5f7fb"/>
+  <!-- Persistent workspace navigation -->
+  <rect width="238" height="1160" fill="#152344"/>
+  <rect x="24" y="28" width="43" height="48" rx="11" fill="#ffffff" fill-opacity="0.1" stroke="#ffffff" stroke-opacity="0.18"/>
+  <text x="45" y="59" text-anchor="middle" font-size="20" font-weight="700" fill="#e8c876">UG</text>
+  <text x="80" y="47" font-size="15" font-weight="700" fill="#fff">UNIVERSITY</text>
+  <text x="80" y="66" font-size="12" letter-spacing="1.4" fill="#c2cde0">OF GHANA</text>
+  <path d="M24 101h190" stroke="#ffffff" stroke-opacity="0.12"/>
+  <text x="28" y="133" font-size="10" font-weight="600" letter-spacing="2" fill="#8495b5">RESEARCH WORKSPACE</text>
+  <rect x="16" y="152" width="206" height="46" rx="10" fill="#ffffff" fill-opacity="0.1"/>
+  <rect x="16" y="163" width="3" height="24" rx="1.5" fill="#51c4bc"/>
+  <use href="#grid" x="32" y="165" width="20" height="20" color="#74d9d1"/>
+  <text x="66" y="181" font-size="14" font-weight="600" fill="#fff">Overview</text>
+  <use href="#file" x="32" y="222" width="20" height="20" color="#a6b5ce"/><text x="66" y="238" class="nav">My disclosures</text>
+  <use href="#grid" x="32" y="279" width="20" height="20" color="#a6b5ce"/><text x="66" y="295" class="nav">Matches</text>
+  <use href="#message" x="32" y="336" width="20" height="20" color="#a6b5ce"/><text x="66" y="352" class="nav">Messages</text>
+  <rect x="184" y="334" width="23" height="23" rx="7" fill="#087f83"/><text x="195.5" y="350" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">3</text>
+  <use href="#bookmark" x="32" y="393" width="20" height="20" color="#a6b5ce"/><text x="66" y="409" class="nav">Access requests</text>
+  <circle cx="42" cy="460" r="8" fill="none" stroke="#a6b5ce" stroke-width="1.6"/><path d="M32 477q10-14 20 0" fill="none" stroke="#a6b5ce" stroke-width="1.6"/><text x="66" y="466" class="nav">My profile</text>
+  <rect x="20" y="881" width="198" height="112" rx="12" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.09"/>
+  <text x="36" y="909" font-size="13" font-weight="600" fill="#fff">Have a new discovery?</text>
+  <text x="36" y="931" font-size="12" fill="#aebdd4">Start with a disclosure.</text>
+  <text x="36" y="969" font-size="12" font-weight="600" fill="#74d9d1">Submit your research →</text>
+  <path d="M24 1024h190" stroke="#ffffff" stroke-opacity="0.12"/>
+  <circle cx="43" cy="1065" r="19" fill="#314565"/><text x="43" y="1070" text-anchor="middle" font-size="12" fill="#fff">RE</text>
+  <text x="74" y="1061" font-size="13" font-weight="600" fill="#fff">Researcher</text><text x="74" y="1080" font-size="11" fill="#aebdd4">University of Ghana</text>
+
+  <!-- Global header -->
+  <path d="M238 0h1362v78H238Z" fill="#fff"/><path d="M238 78h1362" stroke="#e3e9f0"/>
+  <text x="278" y="45" class="small">Workspace</text><text x="351" y="45" fill="#a0aabd" font-size="13">/</text><text x="369" y="45" font-size="13" font-weight="600" fill="#18264b">Overview</text>
+  <text x="1232" y="45" class="link">Explore research ↗</text>
+  <path d="M1391 34q0-9 7-9t7 9v9l4 4h-22l4-4Zm4 17h6" fill="none" stroke="#526178" stroke-width="1.6"/>
+  <circle cx="1406" cy="27" r="4" fill="#087f83" stroke="#fff" stroke-width="2"/>
+  <path d="M1431 24v31" stroke="#e3e9f0"/><circle cx="1462" cy="39" r="17" fill="#e4f3f1"/><text x="1462" y="44" font-size="11" font-weight="700" fill="#087f83" text-anchor="middle">RE</text><text x="1489" y="44" font-size="12" fill="#18264b">Researcher</text>
+
+  <!-- Welcome and primary action -->
+  <text x="278" y="128" font-size="11" font-weight="600" letter-spacing="1.6" fill="#087f83">YOUR RESEARCH AT A GLANCE</text>
+  <text x="278" y="165" font-size="30" font-weight="700" letter-spacing="-0.7" fill="#18264b">Welcome back, Researcher</text>
+  <text x="278" y="192" font-size="14" fill="#69798e">Track your disclosures, respond to requests, and move your research forward.</text>
+  <rect x="1375" y="137" width="185" height="46" rx="10" fill="#087f83"/><text x="1392" y="166" font-size="22" fill="#fff">+</text><text x="1420" y="165" font-size="14" font-weight="600" fill="#fff">New disclosure</text>
+
+  <!-- Summary metrics -->
+  <g filter="url(#shadow)">
+    <rect x="278" y="222" width="305" height="133" rx="13" class="card"/>
+    <rect x="603" y="222" width="305" height="133" rx="13" class="card"/>
+    <rect x="928" y="222" width="305" height="133" rx="13" class="card"/>
+    <rect x="1253" y="222" width="307" height="133" rx="13" class="card"/>
+  </g>
+  <text x="299" y="251" class="label">Published disclosures</text><text x="299" y="296" font-size="34" font-weight="700" fill="#18264b">08</text><text x="299" y="330" class="small">Visible on the research hub</text>
+  <rect x="526" y="242" width="36" height="36" rx="10" fill="#e9f5f1"/><use href="#check" x="535" y="251" width="18" height="18" color="#168563"/>
+  <text x="624" y="251" class="label">Under review</text><text x="624" y="296" font-size="34" font-weight="700" fill="#18264b">03</text><text x="624" y="330" class="small">Awaiting review decisions</text>
+  <rect x="851" y="242" width="36" height="36" rx="10" fill="#edf2fc"/><use href="#clock" x="860" y="251" width="18" height="18" color="#5976b8"/>
+  <text x="949" y="251" class="label">Action required</text><text x="949" y="296" font-size="34" font-weight="700" fill="#a86b12">02</text><text x="949" y="330" class="small">Documents or edits requested</text>
+  <rect x="1176" y="242" width="36" height="36" rx="10" fill="#fff5e4"/><use href="#alert" x="1185" y="251" width="18" height="18" color="#b37a1a"/>
+  <text x="1274" y="251" class="label">Pending requests</text><text x="1274" y="296" font-size="34" font-weight="700" fill="#18264b">05</text><text x="1274" y="330" class="small">New interest in your research</text>
+  <rect x="1503" y="242" width="36" height="36" rx="10" fill="#e7f4f4"/><use href="#message" x="1512" y="251" width="18" height="18" color="#087f83"/>
+
+  <!-- Action-first main column -->
+  <rect x="278" y="379" width="842" height="238" rx="13" fill="#fff" stroke="#eadfc8"/>
+  <rect x="299" y="399" width="30" height="30" rx="9" fill="#fff5e4"/><use href="#alert" x="306" y="406" width="16" height="16" color="#ae7418"/>
+  <text x="341" y="420" class="heading">Needs your attention</text>
+  <rect x="566" y="402" width="58" height="23" rx="11.5" fill="#fff3df"/><text x="595" y="418" font-size="11" font-weight="600" fill="#9c6814" text-anchor="middle">2 tasks</text>
+  <text x="1075" y="419" text-anchor="end" class="link">View all →</text>
+  <path d="M299 447h800" stroke="#edf0f5"/>
+  <circle cx="316" cy="480" r="15" fill="#fff6e8"/><use href="#file" x="308" y="472" width="16" height="16" color="#ae7418"/>
+  <text x="344" y="476" font-size="14" font-weight="600" fill="#18264b">Upload the requested supporting documents</text>
+  <text x="344" y="497" class="small">Rapid malaria diagnostic kit · Requested 2 days ago</text>
+  <rect x="965" y="464" width="133" height="35" rx="8" fill="#152344"/><text x="1031" y="486" text-anchor="middle" font-size="12" font-weight="600" fill="#fff">Upload files</text>
+  <path d="M344 518h754" stroke="#edf0f5"/>
+  <circle cx="316" cy="552" r="15" fill="#edf2fc"/><use href="#file" x="308" y="544" width="16" height="16" color="#5976b8"/>
+  <text x="344" y="548" font-size="14" font-weight="600" fill="#18264b">Review the requested disclosure edits</text>
+  <text x="344" y="569" class="small">Solar-powered cold storage · Feedback received yesterday</text>
+  <rect x="965" y="536" width="133" height="35" rx="8" fill="#fff" stroke="#d5dee9"/><text x="1031" y="558" text-anchor="middle" font-size="12" font-weight="600" fill="#18264b">Review edits</text>
+  <text x="299" y="599" font-size="11" fill="#8c7757">Complete these steps to keep your disclosures moving through review.</text>
+
+  <!-- Recent projects: compact rows -->
+  <rect x="278" y="639" width="842" height="266" rx="13" class="card"/>
+  <text x="300" y="674" class="heading">Your recent projects</text><text x="1097" y="673" text-anchor="end" class="link">View all disclosures →</text>
+  <text x="300" y="699" class="small">Latest updates across your research portfolio</text>
+  <path d="M300 714h798" stroke="#edf0f5"/>
+  <rect x="300" y="731" width="39" height="39" rx="10" fill="#e7f4f1"/><use href="#file" x="310" y="741" width="19" height="19" color="#087f83"/>
+  <text x="353" y="747" font-size="14" font-weight="600" fill="#18264b">Rapid malaria diagnostic kit</text><text x="353" y="767" class="small">Health sciences · Updated 2 days ago</text>
+  <rect x="897" y="739" width="169" height="24" rx="12" fill="#fff4e1"/><text x="981" y="755" font-size="11" font-weight="600" fill="#9c6814" text-anchor="middle">Documents requested</text><use href="#arrow" x="1080" y="744" width="17" height="17" color="#8a98ac"/>
+  <path d="M353 784h745" stroke="#edf0f5"/>
+  <rect x="300" y="796" width="39" height="39" rx="10" fill="#edf2fc"/><use href="#file" x="310" y="806" width="19" height="19" color="#5976b8"/>
+  <text x="353" y="812" font-size="14" font-weight="600" fill="#18264b">Bio-based water filtration membrane</text><text x="353" y="832" class="small">Environmental science · Updated 3 days ago</text>
+  <rect x="957" y="804" width="109" height="24" rx="12" fill="#e9f6ef"/><text x="1011" y="820" font-size="11" font-weight="600" fill="#237f55" text-anchor="middle">Published</text><use href="#arrow" x="1080" y="809" width="17" height="17" color="#8a98ac"/>
+  <path d="M353 849h745" stroke="#edf0f5"/>
+  <text x="300" y="881" font-size="13" fill="#526178">Solar-powered cold storage</text><rect x="957" y="862" width="109" height="24" rx="12" fill="#edf2fc"/><text x="1011" y="878" font-size="11" font-weight="600" fill="#5976b8" text-anchor="middle">Edits requested</text><use href="#arrow" x="1080" y="867" width="17" height="17" color="#8a98ac"/>
+
+  <!-- Actual account activity -->
+  <rect x="278" y="927" width="842" height="162" rx="13" class="card"/>
+  <text x="300" y="962" class="heading">Recent activity</text><text x="1097" y="961" text-anchor="end" class="small">Latest account updates</text>
+  <path d="M311 989v62" stroke="#dcebe8" stroke-width="2"/><circle cx="311" cy="994" r="5" fill="#087f83" stroke="#fff" stroke-width="2"/>
+  <text x="330" y="998" font-size="13" fill="#18264b">New partnership inquiry on your water filtration project</text><text x="1097" y="998" text-anchor="end" class="small">2 hours ago</text>
+  <circle cx="311" cy="1032" r="5" fill="#9baac0" stroke="#fff" stroke-width="2"/><text x="330" y="1036" font-size="13" fill="#526178">Review feedback received for solar-powered cold storage</text><text x="1097" y="1036" text-anchor="end" class="small">Yesterday</text>
+  <text x="330" y="1069" class="link">Open messages →</text>
+
+  <!-- Supporting column -->
+  <rect x="1144" y="379" width="416" height="238" rx="13" class="card"/>
+  <text x="1166" y="416" class="heading">Saved projects</text><use href="#bookmark" x="1516" y="399" width="20" height="20" color="#087f83"/>
+  <text x="1166" y="443" class="small">Pick up where you left off</text>
+  <rect x="1166" y="463" width="372" height="57" rx="8" fill="#f6f9fb"/><text x="1180" y="486" font-size="13" font-weight="600" fill="#18264b">Smart irrigation sensor network</text><text x="1180" y="505" class="small">Agriculture · Prototype</text>
+  <rect x="1166" y="529" width="372" height="57" rx="8" fill="#f6f9fb"/><text x="1180" y="552" font-size="13" font-weight="600" fill="#18264b">Low-cost neonatal monitoring</text><text x="1180" y="571" class="small">Health sciences · Validation</text>
+  <text x="1166" y="605" class="link">View saved projects →</text>
+
+  <rect x="1144" y="639" width="416" height="226" rx="13" fill="#edf7f5" stroke="#d0e9e3"/>
+  <text x="1166" y="674" class="heading">Relevant opportunities</text><text x="1166" y="699" class="small">Based on your research interests</text>
+  <rect x="1166" y="718" width="95" height="21" rx="6" fill="#d7ebe5"/><text x="1213" y="733" text-anchor="middle" font-size="10" font-weight="700" fill="#087f83">INDUSTRY CALL</text>
+  <text x="1166" y="765" font-size="16" font-weight="600" fill="#18264b">Sustainable healthcare solutions</text>
+  <text x="1166" y="790" font-size="13" fill="#526178">Find partners seeking university-led</text><text x="1166" y="809" font-size="13" fill="#526178">diagnostic and medical innovations.</text>
+  <text x="1166" y="843" class="link">Explore your matches →</text><use href="#arrow" x="1516" y="828" width="19" height="19" color="#087f83"/>
+
+  <rect x="1144" y="887" width="416" height="202" rx="13" class="card"/>
+  <text x="1166" y="922" class="heading">From the hub</text><text x="1536" y="921" text-anchor="end" class="link">All news →</text>
+  <text x="1166" y="954" font-size="10" font-weight="700" letter-spacing="1" fill="#087f83">RESEARCH &amp; INNOVATION</text>
+  <text x="1166" y="978" font-size="14" font-weight="600" fill="#18264b">Turning university research into impact</text><text x="1166" y="1000" class="small">Insights from the innovation ecosystem</text>
+  <path d="M1166 1017h372" stroke="#edf0f5"/>
+  <text x="1166" y="1041" font-size="13" font-weight="600" fill="#18264b">Upcoming industry collaboration forum</text><text x="1166" y="1063" class="small">Partnerships · Events</text>
+
+  <text x="278" y="1130" font-size="11" fill="#8492a5">UNIVERSITY OF GHANA · VIRTUAL INDUSTRY HUB</text>
+  <text x="1560" y="1130" text-anchor="end" font-size="11" fill="#8492a5">PROPOSED RESEARCHER OVERVIEW · ILLUSTRATIVE SAMPLE DATA</text>
+</svg>

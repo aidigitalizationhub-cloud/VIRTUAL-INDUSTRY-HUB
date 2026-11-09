@@ -136,6 +136,11 @@ export const adminReturnIpDisclosureRequestSchema = z.object({
   findingTitle: z.string().max(200).optional(),
 });
 
+export const documentRequestSchema = z.object({
+  requestType: z.enum(['supporting_document', 'technical_brief', 'revised_technical_brief']),
+  message: z.string().min(1).max(5000),
+});
+
 export const createIpFindingRequestSchema = z.object({
   category: z.enum(['admin', 'ai', 'tto', 'authenticity', 'confidentiality', 'ownership', 'evidence', 'quality']),
   title: z.string().min(1).max(200),

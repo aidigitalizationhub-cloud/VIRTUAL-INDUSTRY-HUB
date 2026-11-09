@@ -56,16 +56,16 @@ IP files reuse the same buckets for bytes; metadata lives in `ip_disclosure_file
 | Method | Path | Allowed | Body / Query |
 |---|---|---|---|
 | `POST` | `/api/ip/disclosures` | Project owner | `createIpDisclosureRequestSchema`: `projectId` UUID, `answers` object, optional policy versions (`server.ts:668`) |
-| `GET` | `/api/ip/disclosures` | Role-scoped | `?status=` optional; Admin/Super Admin see the reviewer queue, TTO/IP sees the shared TTO queue (`tto_review`, `tto_completed`, and forwarded `super_admin_review` records), others see their own |
+| `GET` | `/api/ip/disclosures` | Role-scoped | `?status=` optional; Super Admin sees the full reviewer queue, TTO/IP Admin sees the shared review queue (`tto_review`, `tto_completed`, and forwarded `super_admin_review` records), others see their own |
 | `GET` | `/api/ip/disclosures/:id` | Case viewer | UUID validated; `canViewDisclosure` (`server.ts:745`) |
 | `PATCH` | `/api/ip/disclosures/:id` | Researcher, draft/action_required only | `answers`, policy versions (`server.ts:765`) |
 | `POST` | `/api/ip/disclosures/:id/submit` | Researcher | `route`, `policyVersion`, `submissionPolicyVersion`, both `*Accepted: true`; draft + `tto_review` → `tto_review` (straight to IP Office), draft + opt-out → `submitted` (Admin triage), action_required → `submitted` |
-| `POST` | `/api/ip/disclosures/:id/admin-accept` | Admin | submitted→admin_review→ai_screening auto-chain (`server.ts:794`) |
-| `POST` | `/api/ip/disclosures/:id/admin-return` | Admin | `message`, optional `findingTitle`; creates shared_researcher finding (`server.ts:819`) |
-| `POST` | `/api/ip/disclosures/:id/ai-screen` | Admin, 10/min | Rule-based advisory findings, `ai_decisions` ledger write, returns `202 { disclosure, findings, status: REVIEW_REQUIRED }` (`server.ts:841`) |
-| `POST` | `/api/ip/disclosures/:id/send-to-tto` | Admin | admin/ai state → tto_review (`server.ts:1075`) |
-| `POST` | `/api/ip/disclosures/:id/tto-complete` | TTO/IP | `tto_review` → `tto_completed`; invalid states return `409` (`server.ts:1377`) |
-| `POST` | `/api/ip/disclosures/:id/send-to-super-admin` | TTO/IP | `tto_review` or `tto_completed` → `super_admin_review` (`server.ts:1393`) |
+| `POST` | `/api/ip/disclosures/:id/admin-accept` | TTO/IP Admin or Super Admin | submitted→admin_review→ai_screening auto-chain (`server.ts:794`) |
+| `POST` | `/api/ip/disclosures/:id/admin-return` | TTO/IP Admin or Super Admin | `message`, optional `findingTitle`; creates shared_researcher finding (`server.ts:819`) |
+| `POST` | `/api/ip/disclosures/:id/ai-screen` | TTO/IP Admin or Super Admin, 10/min | Rule-based advisory findings, `ai_decisions` ledger write, returns `202 { disclosure, findings, status: REVIEW_REQUIRED }` (`server.ts:841`) |
+| `POST` | `/api/ip/disclosures/:id/send-to-tto` | TTO/IP Admin or Super Admin | admin/ai state → tto_review (`server.ts:1075`) |
+| `POST` | `/api/ip/disclosures/:id/tto-complete` | TTO/IP Admin or Super Admin | `tto_review` → `tto_completed`; invalid states return `409` (`server.ts:1377`) |
+| `POST` | `/api/ip/disclosures/:id/send-to-super-admin` | TTO/IP Admin or Super Admin | `tto_review` or `tto_completed` → `super_admin_review` (`server.ts:1393`) |
 
 State machine: `lib/ipWorkflow.ts:38`. Invalid action+status returns `409`.
 
@@ -74,8 +74,8 @@ State machine: `lib/ipWorkflow.ts:38`. Invalid action+status returns `409`.
 | Method | Path | Allowed | Notes |
 |---|---|---|---|
 | `GET` | `/api/ip/disclosures/:id/findings` | Case viewer | Owners see `shared_researcher` only; reviewers see all (`server.ts:880`) |
-| `POST` | `/api/ip/disclosures/:id/findings` | Admin/TTO | `category`, `title`, `body`, `severity`, `visibility`, `isPreliminary` (`server.ts:903`) |
-| `POST` | `/api/ip/disclosures/:id/share-findings` | Admin/TTO | `findingId`, `visibility: shared_researcher|shared_super_admin`; `shared_super_admin` from AI/TTO review auto-advances to `super_admin_review` |
+| `POST` | `/api/ip/disclosures/:id/findings` | TTO/IP Admin or Super Admin | `category`, `title`, `body`, `severity`, `visibility`, `isPreliminary` (`server.ts:903`) |
+| `POST` | `/api/ip/disclosures/:id/share-findings` | TTO/IP Admin or Super Admin | `findingId`, `visibility: shared_researcher|shared_super_admin`; `shared_super_admin` from AI/TTO review auto-advances to `super_admin_review` |
 | `GET` | `/api/ip/disclosures/:id/links` | Case viewer | (`server.ts:956`) |
 | `POST` | `/api/ip/disclosures/:id/links` | Admin/TTO | `url` http/https, localhost rejected; `sourceType`, `title`, `notes` (`server.ts:932`) |
 | `GET` | `/api/ip/disclosures/:id/files` | Case viewer | Metadata only, no bytes (`server.ts:1168`) |
@@ -99,7 +99,7 @@ Requires `super_admin_review`. Writes `ip_disclosure_decisions`, transitions via
 |---|---|---|
 | `GET` | `/api/ip/access-requests` | Role/RLS-scoped list, reviewers see all via service client; `503` if Phase 2 not applied |
 | `POST` | `/api/ip/access-requests` | `disclosureId`, `purpose`; `503` if Phase 2 not applied |
-| `POST` | `/api/ip/access-requests/:id/decision` | TTO/Super Admin via service client after role check; `approved|denied|revoked|expired` |
+| `POST` | `/api/ip/access-requests/:id/decision` | TTO/IP Admin or Super Admin via service client after role check; `approved|denied|revoked|expired` |
 
 ## Matches / EOI / Bookmarks / Challenges / AI
 

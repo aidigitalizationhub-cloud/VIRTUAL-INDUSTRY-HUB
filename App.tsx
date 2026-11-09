@@ -1,13 +1,14 @@
 
-import React, { useState, useEffect, lazy, Suspense } from 'react';
-import { HashRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import { useDialogFocus } from './hooks/useDialogFocus';
+import { createHashRouter, RouterProvider, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AIAssistant from './components/AIAssistant';
 import AuthModal from './components/AuthModal';
 import { UserRole, User } from './types';
 import { X, BellRing, LogOut } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import { authClient } from './lib/auth-client';
 import { getAuthUser } from './lib/auth-client';
 import { StorageService } from './services/storageService';
@@ -16,6 +17,8 @@ import { ToastProvider, useToast } from './contexts/ToastContext';
 import { isAdministrativeRole } from './lib/dashboardRouting';
 import i18n, { isLanguageLoaded, loadLanguageAsync, languageCode } from './src/i18n';
 import AppErrorBoundary from './components/AppErrorBoundary';
+import { RouteStatus } from './components/RouteStatus';
+import { messagesWorkspacePath } from './lib/workspaceLinks';
 
 const Home = lazy(() => import('./pages/Home'));
 const Projects = lazy(() => import('./pages/Projects'));
@@ -29,6 +32,8 @@ const Privacy = lazy(() => import('./pages/Privacy'));
 const Terms = lazy(() => import('./pages/Terms'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 const AdminLogin = lazy(() => import('./pages/AdminLogin').then((module) => ({ default: module.AdminLogin })));
 
 const RouteFallback = () => (
@@ -66,7 +71,7 @@ const ProtectedRoute: React.FC<{
   const location = useLocation();
 
   useEffect(() => {
-    if (!isAuthenticated && location.pathname.startsWith('/dashboard')) {
+    if (isAuthenticated === false && location.pathname.startsWith('/dashboard')) {
       onUnauthorized();
     }
   }, [isAuthenticated, location.pathname, onUnauthorized]);
@@ -93,6 +98,10 @@ const AppContent: React.FC = () => {
   const [showLoginPrompt, setShowLoginPrompt] = useState(false);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [sessionError, setSessionError] = useState('');
+  const logoutDialogRef = useRef<HTMLDivElement>(null);
+  const closeLogout = useCallback(() => setShowLogoutConfirm(false), []);
+  useDialogFocus(showLogoutConfirm, logoutDialogRef, closeLogout);
   
   const navigate = useNavigate();
   const location = useLocation();
@@ -107,7 +116,10 @@ const AppContent: React.FC = () => {
         } else {
           setIsAuthenticated(false);
         }
-      } catch {}
+      } catch {
+        setIsAuthenticated(false);
+        setSessionError('Your session could not be loaded. Please try again.');
+      }
     })();
   }, []);
 
@@ -132,11 +144,13 @@ const AppContent: React.FC = () => {
       if (profile) {
         setUserProfile(profile);
       } else {
-        setUserProfile({ id: userId, email: '', name: 'Researcher', role: UserRole.Researcher });
+        setUserProfile(null);
+        setSessionError('Your profile is not ready yet. Please retry or contact the platform administrator.');
       }
     } catch (error) {
       console.error('Profile load failed:', error);
       setUserProfile(null);
+      setSessionError('Your profile could not be loaded. Please try again.');
     }
   };
 
@@ -155,7 +169,13 @@ const AppContent: React.FC = () => {
 
   const executeLogout = async () => {
     setShowLogoutConfirm(false);
-    try { await (authClient as any).signOut?.(); } catch {}
+    try {
+      const result = await authClient.signOut();
+      if (result?.error) throw result.error;
+    } catch {
+      showToast('Sign out did not finish. Please try again.', 'error');
+      return;
+    }
     setIsAuthenticated(false);
     setUserProfile(null);
     setUnreadCount(0);
@@ -178,7 +198,7 @@ const AppContent: React.FC = () => {
 
   const handleSelectMessage = (threadId: string) => {
     setSelectedThreadId(threadId);
-    navigate('/dashboard');
+    navigate(messagesWorkspacePath({ targetId: threadId }));
   };
 
   const isDashboard = location.pathname.startsWith('/dashboard');
@@ -186,8 +206,12 @@ const AppContent: React.FC = () => {
   const isAuthPage = ['/forgot-password', '/reset-password'].includes(location.pathname);
   const hideLayout = isDashboard || isAdminLogin || isAuthPage;
 
+  if (sessionError) return <main className="flex min-h-screen items-center justify-center bg-slate-50 p-6"><section role="alert" className="max-w-md rounded-2xl border bg-white p-6"><h1 className="text-xl font-bold text-ug-navy">Unable to open your workspace</h1><p className="mt-3 text-sm text-slate-600">{sessionError}</p><button onClick={() => window.location.reload()} className="mt-5 min-h-11 rounded-xl bg-ug-navy px-5 text-white">Try again</button></section></main>;
+
   return (
       <div className="flex flex-col min-h-screen font-sans text-gray-900">
+        <a href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById('main-content')?.focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[10000] focus:rounded-xl focus:bg-white focus:p-4 focus:text-ug-navy">Skip to main content</a>
+        <RouteStatus />
         {!hideLayout && (
           <Navbar 
               isAuthenticated={isAuthenticated === true}
@@ -214,7 +238,7 @@ const AppContent: React.FC = () => {
           </div>
         )}
         
-        <main className="flex-grow">
+        <main id="main-content" tabIndex={-1} className="flex-grow">
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<Home />} />
@@ -227,7 +251,8 @@ const AppContent: React.FC = () => {
               <Route path="/terms" element={<Terms />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/verify-otp" element={<Navigate to="/forgot-password" replace />} />
-              <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/verify-email" element={<VerifyEmail />} />
                <Route path="/admin/login" element={<AdminLogin onAuthenticated={handleAuthenticated} />} />
               
               <Route 
@@ -262,7 +287,7 @@ const AppContent: React.FC = () => {
                   } 
               />
               
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
         </main>
@@ -287,6 +312,11 @@ const AppContent: React.FC = () => {
 
               {/* Modal Card */}
               <motion.div
+                ref={logoutDialogRef}
+                tabIndex={-1}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="logout-dialog-title"
                 initial={{ opacity: 0, scale: 0.95, y: 20 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -299,8 +329,8 @@ const AppContent: React.FC = () => {
                 </div>
 
                 {/* Title */}
-                <h3 className="text-lg font-extrabold text-ug-navy uppercase tracking-wider mb-2">
-                  Terminate {userProfile?.role === UserRole.Admin ? "Admin Session" : "Active Session"}?
+                <h3 id="logout-dialog-title" className="text-lg font-extrabold text-ug-navy uppercase tracking-wider mb-2">
+                  Terminate {userProfile?.role === UserRole.SuperAdmin ? "Admin Session" : "Active Session"}?
                 </h3>
 
                 {/* Body message */}
@@ -330,20 +360,23 @@ const AppContent: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {!hideLayout && <AIAssistant />}
+        {!hideLayout && !isAuthModalOpen && !showLogoutConfirm && <AIAssistant />}
         {!hideLayout && <Footer />}
       </div>
   );
 };
 
-const App: React.FC = () => {
+const AppShell: React.FC = () => {
   return (
-    <Router>
-      <ToastProvider>
+      <MotionConfig reducedMotion="user"><ToastProvider>
         <LanguageGate><AppErrorBoundary><AppContent /></AppErrorBoundary></LanguageGate>
-      </ToastProvider>
-    </Router>
+      </ToastProvider></MotionConfig>
   );
+};
+
+const App: React.FC = () => {
+  const [router] = useState(() => createHashRouter([{ path: '*', element: <AppShell /> }]));
+  return <RouterProvider router={router} />;
 };
 
 export default App;

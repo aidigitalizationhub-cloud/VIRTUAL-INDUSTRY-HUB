@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -20,20 +20,21 @@ export const useToast = () => useContext(ToastContext);
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  const removeToast = (id: string) => {
+  const removeToast = useCallback((id: string) => {
     setToasts((current) => current.filter((toast) => toast.id !== id));
-  };
+  }, []);
 
-  const showToast = (message: string, type: ToastType = 'info') => {
+  const showToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = Math.random().toString(36).slice(2, 11);
     setToasts((current) => [...current, { id, message, type }]);
-    window.setTimeout(() => removeToast(id), 5000);
-  };
+    if (type !== 'error' && type !== 'warning') window.setTimeout(() => removeToast(id), 5000);
+  }, [removeToast]);
+  const value = useMemo(() => ({ showToast }), [showToast]);
 
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed top-24 right-6 z-[200] space-y-3 pointer-events-none">
+      <div aria-live="polite" aria-relevant="additions" className="fixed top-24 left-4 right-4 sm:left-auto sm:right-6 z-[200] space-y-3 pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -52,7 +53,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               <AlertCircle size={20} className="shrink-0" />
             )}
             <span className="text-sm font-medium">{toast.message}</span>
-            <button onClick={() => removeToast(toast.id)} className="ml-2 p-1 hover:bg-white/10 rounded-full transition">
+            <button aria-label="Dismiss notification" onClick={() => removeToast(toast.id)} className="ml-2 min-h-11 min-w-11 flex items-center justify-center hover:bg-white/10 rounded-full transition">
               <X size={14} />
             </button>
           </div>

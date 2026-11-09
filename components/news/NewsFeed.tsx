@@ -43,8 +43,7 @@ const NewsFeed: React.FC<NewsFeedProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-4 border-b border-gray-100 pb-3 gap-2">
         <div className="flex-1">
-          <div className="flex items-center gap-2.5 mb-1"><div className="p-2 bg-ug-navy rounded-xl text-white shadow-xs shrink-0"><Microscope size={18} /></div><div><h1 className="text-lg sm:text-xl md:text-2xl font-bold text-ug-navy tracking-tight"><Tr text="Discovery & Industry News" /></h1><p className="text-ug-teal font-extrabold text-[11px] sm:text-[11px] tracking-[0.2em]"><Tr text="University of Ghana • Virtual Industry Hub" /></p></div></div>
-          <p className="text-gray-500 font-medium text-xs max-w-2xl leading-relaxed"><Tr text="Monitoring research outputs, commercial spin-offs, partnerships, and global innovation trends." /></p>
+          <div className="flex items-center gap-2.5"><div className="p-2 bg-ug-navy rounded-xl text-white shadow-xs shrink-0"><Microscope size={18} /></div><h1 className="text-lg sm:text-xl md:text-2xl font-bold text-ug-navy tracking-tight"><Tr text="Discovery & Industry News" /></h1></div>
         </div>
         {isAdmin && <button type="button" onClick={() => setCuratorMode(true)} className="inline-flex items-center gap-1.5 text-[11px] font-bold text-white bg-ug-navy hover:bg-ug-teal px-3 py-2 rounded-lg border border-gray-100 transition self-start md:self-auto shrink-0 cursor-pointer">Curator Workspace</button>}
         {lastSync && <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-gray-400 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-100 self-start md:self-auto shrink-0"><Clock size={11} className="text-ug-teal" /><span><Tr text="Synced:" /> {lastSync.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>}

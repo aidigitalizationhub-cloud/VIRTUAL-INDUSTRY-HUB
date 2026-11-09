@@ -4,7 +4,8 @@ export enum UserRole {
   Researcher = 'Researcher',
   Investor = 'Investor',
   IndustryPartner = 'Industry/Partner',
-  Admin = 'Admin'
+  TtoIpAdmin = 'TTO/IP Admin',
+  SuperAdmin = 'Super Admin'
 }
 
 export enum ProjectStatus {

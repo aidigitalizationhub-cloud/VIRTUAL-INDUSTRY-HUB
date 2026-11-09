@@ -63,7 +63,7 @@ const loadProfiles = async (ids: string[]) => {
 };
 
 export const ChallengeService = {
-  getIndustryChallenges: async (): Promise<IndustryChallenge[]> => {
+  getIndustryChallenges: async (options?: { throwOnError?: boolean }): Promise<IndustryChallenge[]> => {
     try {
       const { data: challenges, error } = await supabase
         .from('industry_challenges')
@@ -72,6 +72,7 @@ export const ChallengeService = {
 
       if (error) {
         console.warn("Could not query industry_challenges from Supabase:", error.message);
+        if (options?.throwOnError) throw error;
         return [];
       }
 
@@ -96,6 +97,7 @@ export const ChallengeService = {
       }));
     } catch (e) {
       console.error("Error fetching industry challenges:", e);
+      if (options?.throwOnError) throw e;
       return [];
     }
   },
@@ -132,7 +134,7 @@ export const ChallengeService = {
     }
   },
 
-  getChallengeMatches: async (userId: string, role: string, selectedChallengeId?: string): Promise<ChallengeMatch[]> => {
+  getChallengeMatches: async (userId: string, role: string, selectedChallengeId?: string, options?: { throwOnError?: boolean }): Promise<ChallengeMatch[]> => {
     try {
       let query = supabase.from('challenge_matches').select('*, industry_challenges(*)');
 
@@ -152,6 +154,7 @@ export const ChallengeService = {
 
       if (error) {
         console.warn("Could not fetch challenge matches from Supabase:", error.message);
+        if (options?.throwOnError) throw error;
         return [];
       }
 
@@ -159,6 +162,7 @@ export const ChallengeService = {
       return (data || []).map((match: any) => mapMatchRow({ ...match, profiles: profiles.get(match.candidate_user_id) }));
     } catch (e) {
       console.error("Error in getChallengeMatches:", e);
+      if (options?.throwOnError) throw e;
       return [];
     }
   },

@@ -60,8 +60,8 @@ ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS internal_notes TEXT;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS requested_documents JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS disclosure_timeline JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS ai_verification JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS removal_status TEXT NOT NULL DEFAULT 'active', ADD COLUMN IF NOT EXISTS removal_requested_at TIMESTAMP WITH TIME ZONE, ADD COLUMN IF NOT EXISTS removal_requested_by UUID, ADD COLUMN IF NOT EXISTS removal_reason TEXT;
 
--- Data classification & IP governance fields
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS data_classification TEXT DEFAULT 'CONFIDENTIAL';
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS ip_status TEXT;
 ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS nda_required BOOLEAN DEFAULT false;
@@ -96,7 +96,7 @@ SET search_path = public
 STABLE -- Mark as stable to allow caching per query execution, avoiding O(N) database subqueries
 AS $$
 BEGIN
-  RETURN public.get_user_role(auth.uid()) = 'Admin';
+  RETURN public.get_user_role(auth.uid()) = 'Super Admin';
 END;
 $$;
 
@@ -549,9 +549,9 @@ BEGIN
     RETURN NEW; -- non-JWT context (service role / SQL editor)
   END IF;
 
-  IF TG_OP = 'INSERT' AND NEW.role = 'Admin' THEN
+  IF TG_OP = 'INSERT' AND NEW.role IN ('Super Admin', 'TTO/IP Admin') THEN
     IF NOT public.is_admin() THEN
-      RAISE EXCEPTION 'Permission denied: the Admin role cannot be self-assigned';
+      RAISE EXCEPTION 'Permission denied: administrative roles cannot be self-assigned';
     END IF;
   END IF;
 
@@ -848,13 +848,9 @@ CREATE INDEX IF NOT EXISTS industry_challenges_status_idx ON public.industry_cha
 CREATE INDEX IF NOT EXISTS challenge_matches_challenge_id_idx ON public.challenge_matches (challenge_id);
 CREATE INDEX IF NOT EXISTS challenge_matches_candidate_user_id_idx ON public.challenge_matches (candidate_user_id);
 CREATE INDEX IF NOT EXISTS challenge_matches_partner_user_id_idx ON public.challenge_matches (partner_user_id);
-
--- ============================================================
 -- IP DISCLOSURE WORKFLOW (included in the canonical fresh setup)
--- Existing deployments should use supabase_production_security.sql
--- and the documented Better Auth migration order instead.
+-- Existing deployments should use supabase_production_security.sql and the documented Better Auth migration order.
 -- ============================================================
-
 CREATE TABLE IF NOT EXISTS public.ip_disclosures (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id UUID NOT NULL REFERENCES public.projects(id) ON DELETE CASCADE,
@@ -866,6 +862,7 @@ CREATE TABLE IF NOT EXISTS public.ip_disclosures (
   )),
   route TEXT CHECK (route IS NULL OR route IN ('tto_review', 'tto_opt_out')),
   answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  requested_documents JSONB NOT NULL DEFAULT '[]'::jsonb,
   policy_version TEXT,
   policy_accepted_at TIMESTAMPTZ,
   submission_policy_version TEXT,
@@ -881,7 +878,7 @@ CREATE TABLE IF NOT EXISTS public.ip_disclosures (
     OR (tto_opt_out = false AND route IS DISTINCT FROM 'tto_opt_out')
   )
 );
-
+ALTER TABLE public.eois ADD COLUMN IF NOT EXISTS disclosure_id UUID;
 CREATE TABLE IF NOT EXISTS public.ip_disclosure_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   disclosure_id UUID NOT NULL REFERENCES public.ip_disclosures(id) ON DELETE CASCADE,
@@ -893,7 +890,6 @@ CREATE TABLE IF NOT EXISTS public.ip_disclosure_events (
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
 CREATE TABLE IF NOT EXISTS public.ip_disclosure_findings (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   disclosure_id UUID NOT NULL REFERENCES public.ip_disclosures(id) ON DELETE CASCADE,
@@ -908,7 +904,6 @@ CREATE TABLE IF NOT EXISTS public.ip_disclosure_findings (
   is_preliminary BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
 CREATE TABLE IF NOT EXISTS public.ip_disclosure_links (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   disclosure_id UUID NOT NULL REFERENCES public.ip_disclosures(id) ON DELETE CASCADE,
@@ -919,7 +914,6 @@ CREATE TABLE IF NOT EXISTS public.ip_disclosure_links (
   notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
 CREATE TABLE IF NOT EXISTS public.ip_disclosure_decisions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   disclosure_id UUID NOT NULL REFERENCES public.ip_disclosures(id) ON DELETE CASCADE,
@@ -929,7 +923,6 @@ CREATE TABLE IF NOT EXISTS public.ip_disclosure_decisions (
   public_projection JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
 CREATE TABLE IF NOT EXISTS public.ip_disclosure_files (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   disclosure_id UUID NOT NULL REFERENCES public.ip_disclosures(id) ON DELETE CASCADE,
@@ -943,7 +936,6 @@ CREATE TABLE IF NOT EXISTS public.ip_disclosure_files (
   scan_status TEXT NOT NULL DEFAULT 'pending' CHECK (scan_status IN ('pending', 'clean', 'rejected')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
 CREATE TABLE IF NOT EXISTS public.ip_access_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   disclosure_id UUID NOT NULL REFERENCES public.ip_disclosures(id) ON DELETE CASCADE,
@@ -955,7 +947,6 @@ CREATE TABLE IF NOT EXISTS public.ip_access_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   decided_at TIMESTAMPTZ
 );
-
 CREATE INDEX IF NOT EXISTS ip_disclosures_researcher_idx ON public.ip_disclosures (researcher_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS ip_disclosures_status_idx ON public.ip_disclosures (status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS ip_disclosure_events_case_idx ON public.ip_disclosure_events (disclosure_id, created_at DESC);
@@ -965,7 +956,7 @@ CREATE INDEX IF NOT EXISTS ip_disclosure_decisions_case_idx ON public.ip_disclos
 CREATE INDEX IF NOT EXISTS ip_disclosure_files_case_idx ON public.ip_disclosure_files (disclosure_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ip_access_requests_case_idx ON public.ip_access_requests (disclosure_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ip_access_requests_requester_idx ON public.ip_access_requests (requester_id, created_at DESC);
-
+ALTER TABLE public.eois ADD COLUMN IF NOT EXISTS disclosure_id UUID;
 ALTER TABLE public.ip_disclosures ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ip_disclosure_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ip_disclosure_findings ENABLE ROW LEVEL SECURITY;
@@ -973,14 +964,12 @@ ALTER TABLE public.ip_disclosure_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ip_disclosure_decisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ip_disclosure_files ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ip_access_requests ENABLE ROW LEVEL SECURITY;
-
 DROP POLICY IF EXISTS "Researchers can view own IP disclosures" ON public.ip_disclosures;
 CREATE POLICY "Researchers can view own IP disclosures" ON public.ip_disclosures FOR SELECT TO authenticated
   USING (researcher_id = auth.uid() OR public.is_admin());
 DROP POLICY IF EXISTS "Researchers can create own IP disclosures" ON public.ip_disclosures;
 CREATE POLICY "Researchers can create own IP disclosures" ON public.ip_disclosures FOR INSERT TO authenticated
   WITH CHECK (researcher_id = auth.uid());
-
 DROP POLICY IF EXISTS "Researchers can view own IP events" ON public.ip_disclosure_events;
 CREATE POLICY "Researchers can view own IP events" ON public.ip_disclosure_events FOR SELECT TO authenticated
   USING (actor_id = auth.uid() OR public.is_admin() OR EXISTS (
@@ -1009,10 +998,4 @@ CREATE POLICY "Users view own access requests" ON public.ip_access_requests FOR 
 DROP POLICY IF EXISTS "Users create access requests" ON public.ip_access_requests;
 CREATE POLICY "Users create access requests" ON public.ip_access_requests FOR INSERT TO authenticated
   WITH CHECK (requester_id = auth.uid());
-
--- IP writes, file approval, signed URLs, and final decisions are server-mediated.
--- Do not add browser INSERT/UPDATE policies for findings, files, events, or decisions.
-
-
-
-
+-- IP writes, signed URLs, and final decisions are server-mediated.

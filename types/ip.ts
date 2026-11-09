@@ -44,6 +44,15 @@ export interface IpDisclosure {
   created_at: string;
   updated_at: string;
   submitted_at?: string | null;
+  requested_documents?: Array<{
+    id: string;
+    request_type: 'supporting_document' | 'technical_brief' | 'revised_technical_brief';
+    message: string;
+    requested_by: string;
+    status: 'open' | 'fulfilled' | 'cancelled';
+    created_at: string;
+    fulfilled_at?: string | null;
+  }>;
 }
 
 export interface IpFinding {

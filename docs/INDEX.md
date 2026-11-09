@@ -18,6 +18,7 @@ IP disclosure is implemented in code + additive SQL migrations, not design-only.
 - `ip_disclosure_workflow.md` — authoritative researcher, TTO/IP, opt-out Admin, AI, findings, and privacy workflow.
 - `audit_implementation.md` — implemented audit fixes, access model, persistence behavior, verification, and remaining non-goals.
 - `PRODUCTION_REMEDIATION.md` — required production migration order, environment/deployment gates, security limitations, and verification checklist.
+- `APPROVED_FIXES_IMPLEMENTATION.md` — detailed implementation specification for role separation, verified authentication, immutable account types, disclosure requests, technical-brief gating, messaging, and project removal.
 - `ip-workflow-simulator.html` — standalone browser simulation of the researcher, Admin, and TTO workflow.
 
 - `database/supabase_setup.sql` — complete fresh-install schema, including final IP disclosure tables and RLS. Do not run on an existing data-bearing database as a reset.

@@ -52,6 +52,10 @@ export const IpDisclosureService = {
     const r = await postJson<{ disclosure: IpDisclosure }>(`/api/ip/disclosures/${enc(id)}/admin-return`, { message, findingTitle });
     return r.disclosure;
   },
+  requestDocument: async (id: string, requestType: 'supporting_document' | 'technical_brief' | 'revised_technical_brief', message: string): Promise<IpDisclosure> => {
+    const r = await postJson<{ disclosure: IpDisclosure }>(`/api/ip/disclosures/${enc(id)}/requests`, { requestType, message });
+    return r.disclosure;
+  },
   aiScreen: async (id: string): Promise<{ disclosure: IpDisclosure; findings: number }> => {
     const r = await postJson<{ disclosure: IpDisclosure; findings: number }>(`/api/ip/disclosures/${enc(id)}/ai-screen`, {});
     return r;

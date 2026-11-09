@@ -7,6 +7,13 @@
 
 BEGIN;
 
+-- Migrate the retired generic Admin value before enforcing current role checks.
+UPDATE public.profiles SET role = 'Super Admin' WHERE role = 'Admin';
+
+ALTER TABLE IF EXISTS public.ip_disclosures
+  ADD COLUMN IF NOT EXISTS requested_documents JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE IF EXISTS public.eois ADD COLUMN IF NOT EXISTS disclosure_id UUID;
+
 -- 1. Complete the IP status constraint on databases created with Phase 1-3.
 DO $$
 BEGIN

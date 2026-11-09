@@ -9,6 +9,7 @@ export const IP_QUESTIONS = [
   { key: 'possible_ip', label: 'Could this contain a new invention, method, device, software, design, composition, dataset, plant variety, or other IP?' },
   { key: 'publicly_shared', label: 'Has any part been shared publicly (paper, thesis, poster, presentation, website, repo, social media, demo, sale, conference)?' },
   { key: 'ip_filed', label: 'Has an IP application already been filed?' },
+  { key: 'sole_researcher', label: 'Are you the sole researcher or contributor for this work?' },
   { key: 'contributors', label: 'Who contributed to the work? List names and roles.', freeText: true },
   { key: 'resources_used', label: 'Was university funding, equipment, staff, sponsored research, or another organisation’s material used?' },
   { key: 'agreements', label: 'Is there an NDA, collaboration, material-transfer, sponsor obligation, or third-party IP?' },
@@ -37,6 +38,7 @@ export const missingIpAnswers = (answers: Record<string, IpAnswerInput | undefin
   IP_QUESTIONS.filter((q) => {
     const a = answers[q.key];
     if (!a) return true;
+    if (q.key === 'contributors' && answers.sole_researcher?.value === 'yes') return false;
     if ('freeText' in q && q.freeText) {
       const text = typeof a.text === 'string' && a.text.trim() ? a.text : typeof a.value === 'string' ? a.value : '';
       return !text.trim();

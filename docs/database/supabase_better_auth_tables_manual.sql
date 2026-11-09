@@ -12,6 +12,7 @@ create table if not exists better_auth."user" (
   email text not null unique,
   "emailVerified" boolean not null default false,
   image text,
+  "accountType" text,
   "createdAt" timestamp not null default now(),
   "updatedAt" timestamp not null default now()
 );
@@ -62,3 +63,7 @@ create index if not exists verification_identifier_idx on better_auth.verificati
 
 -- Helpful comment
 comment on schema better_auth is 'Better Auth tables — isolated from public and Supabase auth schema';
+
+-- Safe for databases created before accountType was added to the Better Auth model.
+alter table if exists better_auth."user"
+  add column if not exists "accountType" text;

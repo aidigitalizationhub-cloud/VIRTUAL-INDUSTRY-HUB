@@ -2,6 +2,21 @@ import type { Express } from 'express';
 import { getServiceClient, serviceClientConfigError } from '../db/supabase';
 import { authenticateUser, isAdminRole, PROJECT_MUTABLE_FIELDS } from '../middleware/auth';
 import { protectProjectPublication } from '../../lib/projectPublication';
+import { canPermanentlyDeleteProject, canRequestProjectRemoval, removalRequestPatch } from '../projectRemoval';
+
+const storedProjectPath = (value: unknown): string => {
+  const raw = String(value || '').trim();
+  if (!raw || raw.includes('://')) {
+    const marker = '/object/public/projects/';
+    const signedMarker = '/object/sign/projects/';
+    const start = raw.indexOf(marker);
+    const signedStart = raw.indexOf(signedMarker);
+    if (start >= 0) return decodeURIComponent(raw.slice(start + marker.length).split('?')[0]);
+    if (signedStart >= 0) return decodeURIComponent(raw.slice(signedStart + signedMarker.length).split('?')[0]);
+    return '';
+  }
+  return raw;
+};
 
 export const registerProjectsRoutes = (app: Express) => {
   const publicImageUrl = (projectId: string, value: unknown, index: number): string => {
@@ -22,6 +37,7 @@ export const registerProjectsRoutes = (app: Express) => {
         .from('projects')
         .select('id, title, description, department, status, visibility, trl, research_area, image_url, budget, start_date, owner_id, created_at, funding_amount_usd, open_to_collaboration, technical_details_url, achievements, needs, views, expressions_of_interest, requests, disclosure_status')
         .eq('visibility', 'Public')
+        .eq('removal_status', 'active')
         .in('disclosure_status', ['Approved', 'Published'])
         .order('created_at', { ascending: false });
       if (error) throw error;
@@ -119,22 +135,59 @@ export const registerProjectsRoutes = (app: Express) => {
     }
   });
 
-  app.delete('/api/projects/:id', authenticateUser, async (req, res) => {
+  app.post('/api/projects/:id/removal-request', authenticateUser, async (req, res) => {
     try {
       const db = getServiceClient();
       const user = (req as any).user;
       if (!db) return res.status(503).json({ error: serviceClientConfigError() });
-      const { data: existing } = await db.from('projects').select('owner_id').eq('id', req.params.id).maybeSingle();
+      const { data: existing } = await db.from('projects').select('id, owner_id, removal_status').eq('id', req.params.id).maybeSingle();
       if (!existing) return res.status(404).json({ error: 'Project not found.' });
-      if (existing.owner_id !== user.id && !isAdminRole((req as any).userRole)) {
-        return res.status(403).json({ error: 'You do not have permission to delete this project.' });
+      if (!canRequestProjectRemoval(existing.owner_id, user.id, existing.removal_status)) {
+        return res.status(403).json({ error: 'Only the project owner can request removal.' });
+      }
+      if (existing.removal_status === 'requested') return res.status(409).json({ error: 'Removal has already been requested.' });
+      const { data, error } = await db.from('projects').update(removalRequestPatch(user.id, req.body?.reason)).eq('id', req.params.id).select().single();
+      if (error) throw error;
+      return res.json({ success: true, project: data, message: 'Removal requested. The project is no longer public and final deletion may take up to 14 days.' });
+    } catch (error: any) {
+      console.error('Project removal request error:', error);
+      return res.status(500).json({ error: 'Project removal could not be requested.' });
+    }
+  });
+
+  app.delete('/api/projects/:id', authenticateUser, async (req, res) => {
+    try {
+      const db = getServiceClient();
+      if (!db) return res.status(503).json({ error: serviceClientConfigError() });
+      if (!canPermanentlyDeleteProject((req as any).userRole)) {
+        return res.status(403).json({ error: 'Only Super Admin can permanently delete projects.' });
+      }
+      const { data: existing } = await db.from('projects').select('id, image_url, technical_details_url').eq('id', req.params.id).maybeSingle();
+      if (!existing) return res.status(404).json({ error: 'Project not found.' });
+      const { data: disclosures, error: disclosureError } = await db.from('ip_disclosures').select('id').eq('project_id', req.params.id);
+      if (disclosureError && disclosureError.code !== '42P01') throw disclosureError;
+      const disclosureIds = (disclosures || []).map((disclosure: any) => disclosure.id);
+      let disclosureFiles: any[] = [];
+      if (disclosureIds.length) {
+        const { data, error } = await db.from('ip_disclosure_files').select('object_key').in('disclosure_id', disclosureIds);
+        if (error && error.code !== '42P01') throw error;
+        disclosureFiles = data || [];
       }
       const { error } = await db.from('projects').delete().eq('id', req.params.id);
       if (error) throw error;
-      return res.json({ success: true });
+      const objectPaths = [...new Set([
+        ...String(existing.image_url || '').split('|').map(storedProjectPath),
+        storedProjectPath(existing.technical_details_url),
+        ...disclosureFiles.map((file) => storedProjectPath(file.object_key)),
+      ].filter(Boolean))];
+      if (objectPaths.length) {
+        const { error: storageError } = await db.storage.from('projects').remove(objectPaths);
+        if (storageError) throw storageError;
+      }
+      return res.json({ success: true, message: 'Project permanently deleted.' });
     } catch (error: any) {
-      console.error('Project delete error:', error);
-      return res.status(500).json({ error: 'Project could not be deleted.' });
+      console.error('Project final delete error:', error);
+      return res.status(500).json({ error: 'Project could not be permanently deleted.' });
     }
   });
 

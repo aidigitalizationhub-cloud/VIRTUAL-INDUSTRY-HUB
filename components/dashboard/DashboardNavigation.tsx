@@ -1,25 +1,17 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import {
-  Activity,
-  ChevronLeft,
-  Globe,
-  GraduationCap,
-  KeyRound,
-  LayoutGrid,
-  MessageSquare,
-  Scale,
-  ShieldCheck,
-  Target,
-  User as UserIcon,
-  Users,
-} from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Activity, ChevronLeft, Globe, GraduationCap, KeyRound, LayoutGrid, MessageSquare, Scale, ShieldCheck, Target, User as UserIcon, Users, type LucideIcon } from 'lucide-react';
 import { User, UserRole } from '../../types';
-import type { DashboardTab } from '../../lib/dashboardRouting';
-import { canCreateDisclosure, isTtoRole } from '../../lib/dashboardRouting';
+import { dashboardNavigationItems, isDashboardNavActive, type DashboardNavItem, type DashboardTab } from '../../lib/dashboardRouting';
 import { useTranslation } from 'react-i18next';
 
 export type AdminSubTab = 'metrics' | 'users' | 'disclosures' | 'projects' | 'news' | 'logs' | 'decisions';
+
+const icons: Record<DashboardNavItem['id'], LucideIcon> = {
+  overview: LayoutGrid, users: Users, projects: ShieldCheck, disclosures: ShieldCheck,
+  matches: Target, messages: MessageSquare, profile: UserIcon, decisions: Scale,
+  news: Globe, audit: Activity, tto: Scale, access: KeyRound,
+};
 
 interface MobileNavProps {
   role: UserRole | string;
@@ -29,46 +21,26 @@ interface MobileNavProps {
   onNavigate: (path: string) => void;
 }
 
-export const MobileNav: React.FC<MobileNavProps> = ({ role, activeTab, setActiveTab, unreadCount, onNavigate }) => {
+export function MobileNav({ role, unreadCount, onNavigate }: MobileNavProps) {
   const { t } = useTranslation();
-  const isAdmin = role === UserRole.Admin || role === 'Super Admin';
-  const tabs: Array<{ id: DashboardTab; icon: typeof LayoutGrid; label: string; path?: string }> = isAdmin ? [
-    { id: 'overview', icon: LayoutGrid, label: t('dashboard.overview'), path: '/dashboard/admin/overview' },
-    { id: 'overview', icon: Users, label: t('dashboard.users'), path: '/dashboard/admin/users' },
-    { id: 'overview', icon: ShieldCheck, label: t('dashboard.projectScreener'), path: '/dashboard/admin/projects' },
-    { id: 'overview', icon: Globe, label: t('dashboard.newsCurator'), path: '/dashboard/admin/news' },
-    { id: 'overview', icon: Activity, label: t('dashboard.governanceAudit'), path: '/dashboard/admin/audit' },
-    { id: 'overview', icon: ShieldCheck, label: t('dashboard.disclosures'), path: '/dashboard/admin/disclosures' },
-    { id: 'overview', icon: Scale, label: t('dashboard.publicationDecisions'), path: '/dashboard/admin/decisions' },
-  ] : isTtoRole(role) ? [
-    { id: 'overview', icon: LayoutGrid, label: t('dashboard.overview') },
-    { id: 'overview', icon: Scale, label: t('dashboard.ttoIpOffice'), path: '/dashboard/tto/disclosures' },
-  ] : [
-    { id: 'overview' as const, icon: LayoutGrid, label: t('dashboard.overview') },
-    ...(canCreateDisclosure(role) ? [{ id: 'overview' as const, icon: ShieldCheck, label: t('dashboard.disclosures'), path: '/dashboard/disclosures' }] : []),
-    { id: 'matches' as const, icon: Target, label: t('dashboard.matches') },
-    { id: 'messages' as const, icon: MessageSquare, label: t('dashboard.messages') },
-    { id: 'profile' as const, icon: UserIcon, label: t('dashboard.profile') },
-  ];
-
-  return (
-    <nav className="lg:hidden fixed bottom-0 left-0 right-0 w-full overflow-x-auto bg-white/95 backdrop-blur-md border-t border-gray-200/80 z-40 flex items-center justify-start px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_25px_rgba(0,0,0,0.06)]">
-      {tabs.map((tab) => {
-        const active = tab.path ? window.location.pathname.startsWith(tab.path) : activeTab === tab.id;
-        return (
-          <button key={tab.path || tab.id} onClick={() => tab.path ? onNavigate(tab.path) : setActiveTab(tab.id)} className={`flex min-w-[72px] flex-1 flex-col items-center justify-center gap-1 py-1 px-1 rounded-2xl transition-all duration-200 relative ${active ? 'text-ug-teal' : 'text-gray-400 hover:text-gray-600'}`}>
-            {active && <motion.div layoutId="mobile-nav-active" className="absolute inset-0 bg-ug-teal/10 rounded-2xl -z-10" transition={{ type: 'spring', stiffness: 400, damping: 30 }} />}
-            <div className="relative flex items-center justify-center">
-              <tab.icon size={20} strokeWidth={active ? 2.2 : 1.8} />
-              {tab.id === 'messages' && !tab.path && unreadCount > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 bg-ug-teal text-white text-[11px] font-semibold flex items-center justify-center rounded-full">{unreadCount > 9 ? '9+' : unreadCount}</span>}
-            </div>
-            <span className={`text-[11px] tracking-tight ${active ? 'text-ug-navy font-semibold' : 'text-gray-400 font-bold'}`}>{tab.label}</span>
-          </button>
-        );
-      })}
-    </nav>
-  );
-};
+  const { pathname } = useLocation();
+  const ref = useRef<HTMLElement>(null);
+  const items = dashboardNavigationItems(role);
+  const compact = items.length <= 5;
+  useEffect(() => {
+    if (!compact) ref.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [pathname, compact]);
+  return <nav ref={ref} aria-label="Dashboard navigation" className="fixed bottom-0 left-0 right-0 z-40 flex w-full items-stretch gap-1 overflow-x-auto border-t border-slate-200 bg-white px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(0,0,0,0.04)] lg:hidden">
+    {items.map(item => {
+      const Icon = icons[item.id];
+      const active = isDashboardNavActive(pathname, item.path);
+      return <button type="button" key={item.path} aria-current={active ? 'page' : undefined} aria-label={t(item.labelKey)} title={t(item.labelKey)} onClick={() => onNavigate(item.path)} className={`relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 ${compact ? 'min-w-0 flex-1 basis-0' : 'w-20 shrink-0'} ${active ? 'bg-teal-50 text-ug-navy' : 'text-slate-600 hover:bg-slate-50'}`}>
+        <span className="relative"><Icon size={20} strokeWidth={active ? 2.2 : 1.8} aria-hidden="true" />{item.id === 'messages' && unreadCount > 0 && <span aria-label={`${unreadCount} unread messages`} className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-ug-teal px-1 text-[10px] font-semibold text-white">{unreadCount > 9 ? '9+' : unreadCount}</span>}</span>
+        <span className={`block w-full truncate text-[11px] tracking-tight ${active ? 'font-semibold' : 'font-medium'}`}>{t(item.labelKey)}</span>
+      </button>;
+    })}
+  </nav>;
+}
 
 interface DashboardSidebarProps {
   activeTab: DashboardTab;
@@ -83,81 +55,19 @@ interface DashboardSidebarProps {
   setIsCollapsed: (collapsed: boolean) => void;
 }
 
-export const DashboardSidebar: React.FC<DashboardSidebarProps> = ({
-  activeTab,
-  setActiveTab,
-  role,
-  adminSubTab,
-  setAdminSubTab,
-  onNavigate,
-  activePath,
-  isCollapsed,
-  setIsCollapsed,
-}) => {
+export function DashboardSidebar({ role, onNavigate, activePath, isCollapsed, setIsCollapsed }: DashboardSidebarProps) {
   const { t } = useTranslation();
-  const userTabs = [
-    { id: 'overview' as const, icon: LayoutGrid, label: t('dashboard.overview') },
-    ...(canCreateDisclosure(role) ? [{ id: 'overview' as const, icon: ShieldCheck, label: t('dashboard.disclosures'), path: '/dashboard/disclosures' }] : []),
-    { id: 'matches' as const, icon: Target, label: t('dashboard.matches') },
-    { id: 'messages' as const, icon: MessageSquare, label: t('dashboard.messages') },
-    { id: 'profile' as const, icon: UserIcon, label: t('dashboard.profile') },
-  ];
-  const adminTabs = [
-    { id: 'metrics' as const, icon: LayoutGrid, label: t('dashboard.overview') },
-    { id: 'users' as const, icon: Users, label: t('dashboard.users') },
-    { id: 'projects' as const, icon: ShieldCheck, label: t('dashboard.projectScreener') },
-  ];
-  const governanceTabs = [
-    { path: '/dashboard/admin/disclosures', icon: ShieldCheck, label: t('dashboard.disclosures'), adminOnly: true },
-    { path: '/dashboard/admin/decisions', icon: ShieldCheck, label: t('dashboard.publicationDecisions'), adminOnly: true },
-    { path: '/dashboard/tto/disclosures', icon: Scale, label: t('dashboard.ttoIpOffice') },
-    { path: '/dashboard/admin/news', icon: Globe, label: t('dashboard.newsCurator'), adminOnly: true },
-    { path: '/dashboard/access-requests', icon: KeyRound, label: t('dashboard.accessRequests') },
-    { path: '/dashboard/admin/audit', icon: Activity, label: t('dashboard.governanceAudit'), adminOnly: true },
-  ];
-  const administrative = role === UserRole.Admin || role === 'Super Admin' || role === 'TTO' || role === 'TTO/IP' || role === 'IP Office';
-  const ttoOnly = isTtoRole(role);
-  const title = role === UserRole.Admin || role === 'Super Admin' ? t('auth.roles.admin').toUpperCase() : administrative ? t('dashboard.ttoIpOffice') : role === UserRole.Student ? t('auth.roles.student').toUpperCase() : role === UserRole.Investor ? t('auth.roles.investor').toUpperCase() : role === UserRole.IndustryPartner ? t('auth.roles.partner').toUpperCase() : t('auth.roles.researcher').toUpperCase();
-
-  return (
-    <aside className={`hidden lg:flex h-full bg-white border-r border-gray-100 flex-col relative transition-all duration-300 ${isCollapsed ? 'w-20 p-4' : 'w-64 p-6'} shrink-0`}>
-      <button onClick={() => setIsCollapsed(!isCollapsed)} className="absolute top-1/2 -right-3.5 -translate-y-1/2 bg-white border border-gray-200 text-ug-navy hover:bg-ug-navy hover:text-white h-7 w-7 rounded-full flex items-center justify-center shadow-md z-50" title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}>
-        <ChevronLeft size={14} className={`transition-transform ${isCollapsed ? 'rotate-180 text-ug-teal' : ''}`} />
-      </button>
-      <div className={`mb-10 flex items-center gap-3 ${isCollapsed ? 'justify-center' : 'px-4'}`}>
-        <div className="bg-ug-navy p-2 rounded-xl text-white shrink-0"><GraduationCap size={20} /></div>
-        {!isCollapsed && <h2 className="text-sm font-bold text-ug-navy tracking-wide leading-none">{title}<br /><span className="text-ug-teal">PORTAL</span></h2>}
-      </div>
-      <nav className="flex-1 space-y-2 overflow-y-auto">
-        {administrative ? (
-          <>
-            {ttoOnly && (
-              <button onClick={() => setActiveTab('overview')} className={`w-full flex items-center rounded-2xl transition-all ${isCollapsed ? 'justify-center p-3' : 'px-5 py-3'} ${activeTab === 'overview' ? 'bg-ug-navy text-white shadow-lg' : 'text-gray-400 hover:bg-gray-50 hover:text-ug-navy'}`} title={isCollapsed ? 'Overview' : undefined}>
-                <LayoutGrid size={18} className="shrink-0" />
-                {!isCollapsed && <span className="ml-3 text-xs font-bold tracking-wide">Overview</span>}
-              </button>
-            )}
-            {!ttoOnly && (role === UserRole.Admin || role === 'Super Admin') && adminTabs.map((tab) => (
-              <button key={tab.id} onClick={() => setAdminSubTab(tab.id)} className={`w-full flex items-center rounded-2xl transition-all ${isCollapsed ? 'justify-center p-3' : 'px-5 py-3'} ${adminSubTab === tab.id ? 'bg-ug-navy text-white shadow-lg' : 'text-gray-400 hover:bg-gray-50 hover:text-ug-navy'}`} title={isCollapsed ? tab.label : undefined}>
-                <tab.icon size={18} className="shrink-0" />
-                {!isCollapsed && <span className="ml-3 text-xs font-bold tracking-wide">{tab.label}</span>}
-              </button>
-            ))}
-            {governanceTabs.filter((tab) => ttoOnly ? tab.path === '/dashboard/tto/disclosures' : (!tab.adminOnly || role === UserRole.Admin || role === 'Super Admin')).map((tab) => (
-              <button key={tab.path} onClick={() => onNavigate(tab.path)} className={`w-full flex items-center rounded-2xl transition-all ${isCollapsed ? 'justify-center p-3' : 'px-5 py-3'} ${activePath.startsWith(tab.path) ? 'bg-ug-navy text-white shadow-lg' : 'text-gray-400 hover:bg-gray-50 hover:text-ug-navy'}`} title={isCollapsed ? tab.label : undefined}>
-                <tab.icon size={18} className="shrink-0" />
-                {!isCollapsed && <span className="ml-3 text-xs font-bold tracking-wide">{tab.label}</span>}
-              </button>
-            ))}
-          </>
-        ) : userTabs.map((tab) => {
-          const active = tab.path ? activePath.startsWith(tab.path) : activeTab === tab.id;
-          return <button key={tab.path || tab.id} onClick={() => tab.path ? onNavigate(tab.path) : setActiveTab(tab.id)} className={`w-full flex items-center rounded-2xl transition-all ${isCollapsed ? 'justify-center p-3' : 'px-5 py-4'} ${active ? 'bg-ug-navy text-white shadow-lg' : 'text-gray-400 hover:bg-gray-50 hover:text-ug-navy'}`} title={isCollapsed ? tab.label : undefined}>
-            <tab.icon size={18} className="shrink-0" />
-            {!isCollapsed && <span className="ml-3 text-xs font-bold tracking-wide">{tab.label}</span>}
-          </button>;
-        })}
-      </nav>
-    </aside>
-  );
-};
+  const items = dashboardNavigationItems(role);
+  const title = role === UserRole.SuperAdmin ? 'SUPER ADMIN' : role === UserRole.TtoIpAdmin ? 'TTO/IP ADMIN' : role === UserRole.Student ? t('auth.roles.student').toUpperCase() : role === UserRole.Investor ? t('auth.roles.investor').toUpperCase() : role === UserRole.IndustryPartner ? t('auth.roles.partner').toUpperCase() : t('auth.roles.researcher').toUpperCase();
+  return <aside className={`relative hidden h-full shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] motion-reduce:transition-none lg:flex ${isCollapsed ? 'w-20 p-3' : 'w-64 p-6'}`}>
+    <button type="button" onClick={() => setIsCollapsed(!isCollapsed)} aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'} aria-expanded={!isCollapsed} className="absolute -right-5 top-1/2 z-50 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white text-ug-navy shadow-sm hover:bg-slate-50"><ChevronLeft size={18} className={isCollapsed ? 'rotate-180' : ''} aria-hidden="true" /></button>
+    <div className={`mb-7 flex items-center gap-3 ${isCollapsed ? 'justify-center' : 'px-3'}`}><span className="shrink-0 rounded-xl bg-ug-navy p-2 text-white"><GraduationCap size={20} aria-hidden="true" /></span>{!isCollapsed && <h2 className="text-sm font-bold leading-tight tracking-wide text-ug-navy">{title}<br /><span className="text-ug-teal">PORTAL</span></h2>}</div>
+    <nav aria-label="Dashboard navigation" className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+      {items.map(item => {
+        const Icon = icons[item.id];
+        const active = isDashboardNavActive(activePath, item.path);
+        return <button type="button" key={item.path} onClick={() => onNavigate(item.path)} aria-current={active ? 'page' : undefined} aria-label={t(item.labelKey)} title={isCollapsed ? t(item.labelKey) : undefined} className={`flex min-h-11 w-full items-center rounded-xl text-left transition-colors ${isCollapsed ? 'justify-center p-3' : 'gap-3 px-4 py-3'} ${active ? 'bg-ug-navy text-white' : 'text-slate-600 hover:bg-slate-50 hover:text-ug-navy'}`}><Icon size={18} className="shrink-0" aria-hidden="true" />{!isCollapsed && <span className="text-sm font-medium">{t(item.labelKey)}</span>}</button>;
+      })}
+    </nav>
+  </aside>;
+}

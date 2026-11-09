@@ -1,8 +1,9 @@
 import type { Express } from 'express';
 import express from 'express';
+import { randomUUID } from 'node:crypto';
 import { transitionIpWorkflow } from '../../lib/ipWorkflow';
 import { applyTransition, isUuid, missingTables } from '../ip/ipService';
-import { canViewDisclosure, canAdminReview, canTtoReview, canDecidePublication, isTtoRole, isAdminRole } from '../ip/ipAuthz';
+import { canViewDisclosure, canAdminReview, canTtoReview, canDecidePublication, isTtoIpAdminRole } from '../ip/ipAuthz';
 import { writeIpEvent } from '../ip/ipAudit';
 import { buildAdvisoryFindings } from '../ip/ipAi';
 import { collectIpEvidence, formatIpEvidenceForPrompt, formatIpReviewerFinding } from '../ip/ipEvidence';
@@ -17,6 +18,7 @@ import {
   patchIpDisclosureRequestSchema, adminReturnIpDisclosureRequestSchema, createIpFindingRequestSchema,
   shareIpFindingRequestSchema, createIpLinkRequestSchema, publicationDecisionRequestSchema,
   registerIpFileRequestSchema, createAccessRequestSchema, decideAccessRequestSchema,
+  documentRequestSchema,
 } from '../../lib/requestSchemas';
 
 export const registerIpRoutes = (app: Express) => {
@@ -46,6 +48,7 @@ export const registerIpRoutes = (app: Express) => {
     const message = `IP review finding for ${projectTitle}\n\n${title}\n\n${body}\n\nThis finding is linked to your project disclosure and is available in the IP review record.`;
     const inserted = await db.from('eois').insert({
       project_id: disclosure.data.project_id || null,
+      disclosure_id: disclosureId,
       user_name: senderName || 'IP Review Office',
       message,
       read: false,
@@ -231,9 +234,9 @@ export const registerIpRoutes = (app: Express) => {
       const parsedQuery = listIpDisclosuresQuerySchema.safeParse(req.query);
       if (!parsedQuery.success) return res.status(400).json({ error: 'Invalid disclosure filter.' });
       let query = db.from('ip_disclosures').select('id, project_id, researcher_id, status, route, updated_at, submitted_at, version').order('updated_at', { ascending: false }).limit(200);
-      const isReviewer = role === 'Admin' || role === 'Super Admin' || role === 'TTO' || role === 'TTO/IP' || role === 'IP Office';
+      const isReviewer = role === 'Super Admin' || role === 'TTO/IP Admin';
       if (!isReviewer) query = query.eq('researcher_id', userId);
-      else if (isTtoRole(role) && !isAdminRole(role)) query = query.in('status', ['tto_review', 'tto_completed']);
+      else if (isTtoIpAdminRole(role)) query = query.in('status', ['tto_review', 'tto_completed']);
       if (parsedQuery.data.status) query = query.eq('status', parsedQuery.data.status);
       const { data, error } = await query;
       if (error) throw error;
@@ -380,6 +383,31 @@ export const registerIpRoutes = (app: Express) => {
     }
   });
 
+  app.post('/api/ip/disclosures/:id/requests', authenticateUser, validateBody(documentRequestSchema), async (req, res) => {
+    try {
+      const db = getDbClientForRequest(req);
+      const actorId = getRequestProfileId(req);
+      const role = (req as any).userRole;
+      const disclosureId = typeof req.params.id === 'string' ? req.params.id : '';
+      if (!db || !actorId) return res.status(503).json({ error: serviceClientConfigError() });
+      if (!isTtoIpAdminRole(role) && !canDecidePublication(role)) return res.status(403).json({ error: 'Reviewer access required.' });
+      if (!isUuid(disclosureId)) return res.status(400).json({ error: 'Invalid disclosure ID.' });
+      const current = await db.from('ip_disclosures').select('id, requested_documents').eq('id', disclosureId).maybeSingle();
+      if (current.error) throw current.error;
+      if (!current.data) { const e: any = new Error('IP disclosure not found.'); e.status = 404; throw e; }
+      const request = { id: randomUUID(), request_type: req.body.requestType, message: req.body.message, requested_by: actorId, status: 'open', created_at: new Date().toISOString() };
+      const existingRequests = Array.isArray(current.data.requested_documents) ? current.data.requested_documents : [];
+      const requests = [...existingRequests.filter((item: any) => item.status !== 'open' || item.request_type !== request.request_type), request];
+      const updated = await db.from('ip_disclosures').update({ requested_documents: requests, updated_at: new Date().toISOString() }).eq('id', disclosureId).select('*').single();
+      if (updated.error) throw updated.error;
+      await notifyResearcherOfFinding(db, disclosureId, actorId, `Requested ${request.request_type.replaceAll('_', ' ')}`, request.message, String((req as any).user?.name || role));
+      await writeIpEvent(db, { disclosure_id: disclosureId, actor_id: actorId, actor_role: String(role), action: 'request_document', details: { request_type: request.request_type, request_id: request.id } });
+      return res.status(201).json({ disclosure: updated.data });
+    } catch (error: any) {
+      return ipSendError(res, error, 'Document request could not be created.');
+    }
+  });
+
   app.post('/api/ip/disclosures/:id/ai-screen', authenticateUser, throttleLimit(10, 60 * 1000), async (req, res) => {
     try {
       const db = getDbClientForRequest(req);
@@ -443,11 +471,11 @@ export const registerIpRoutes = (app: Express) => {
       if (!db || !userId) return res.status(503).json({ error: serviceClientConfigError() });
       const disclosureId = typeof req.params.id === 'string' ? req.params.id : '';
       if (!isUuid(disclosureId)) return res.status(400).json({ error: 'Invalid disclosure ID.' });
-      const d = await db.from('ip_disclosures').select('id, researcher_id, status').eq('id', disclosureId).maybeSingle();
+       const d = await db.from('ip_disclosures').select('id, researcher_id, status').eq('id', disclosureId).maybeSingle();
       if (d.error) throw d.error;
       if (!d.data) { const e: any = new Error('IP disclosure not found.'); e.status = 404; throw e; }
        if (!canViewDisclosure({ disclosureResearcherId: d.data.researcher_id, viewerId: userId, viewerRole: role, disclosureStatus: d.data.status })) { const e: any = new Error('Forbidden.'); e.status = 403; throw e; }
-      const isOwner = d.data.researcher_id === userId && role !== 'Admin' && role !== 'TTO' && role !== 'Super Admin';
+       const isOwner = d.data.researcher_id === userId && role !== 'TTO/IP Admin' && role !== 'Super Admin';
       let q = db.from('ip_disclosure_findings').select('*').eq('disclosure_id', disclosureId).order('created_at', { ascending: false }).limit(200);
       if (isOwner) q = q.eq('visibility', 'shared_researcher');
       const { data, error } = await q;
@@ -542,11 +570,15 @@ export const registerIpRoutes = (app: Express) => {
       if (!db || !actorId) return res.status(503).json({ error: serviceClientConfigError() });
       const disclosureId = typeof req.params.id === 'string' ? req.params.id : '';
       if (!isUuid(disclosureId)) return res.status(400).json({ error: 'Invalid disclosure ID.' });
-      const d = await db.from('ip_disclosures').select('id, researcher_id, status').eq('id', disclosureId).maybeSingle();
+       const d = await db.from('ip_disclosures').select('id, researcher_id, status, requested_documents').eq('id', disclosureId).maybeSingle();
       if (d.error) throw d.error;
       if (!d.data) { const e: any = new Error('IP disclosure not found.'); e.status = 404; throw e; }
        if (!canViewDisclosure({ disclosureResearcherId: d.data.researcher_id, viewerId: actorId, viewerRole: role, disclosureStatus: d.data.status })) { const e: any = new Error('Forbidden.'); e.status = 403; throw e; }
-      const input = req.body;
+       const input = req.body;
+       const isReviewer = canTtoReview(role) || canDecidePublication(role);
+       const requests = Array.isArray(d.data.requested_documents) ? d.data.requested_documents : [];
+       const openRequest = requests.find((request: any) => request.status === 'open');
+       if (!isReviewer && d.data.researcher_id === actorId && !openRequest) return res.status(403).json({ error: 'A reviewer must request this document before upload.' });
       const parts = String(input.objectKey).split('/');
       if (parts.length < 2) return res.status(400).json({ error: 'objectKey must be bucket/path.' });
       const ins = await db.from('ip_disclosure_files').insert({
@@ -554,7 +586,10 @@ export const registerIpRoutes = (app: Express) => {
         original_name: input.originalName, mime_type: input.mimeType, size_bytes: input.sizeBytes,
         sha256: input.sha256 ?? null, classification: input.classification, scan_status: 'pending',
       }).select('*').single();
-      if (ins.error) throw ins.error;
+       if (ins.error) throw ins.error;
+       if (openRequest && !isReviewer) {
+         await db.from('ip_disclosures').update({ requested_documents: requests.map((request: any) => request.id === openRequest.id ? { ...request, status: 'fulfilled', fulfilled_at: new Date().toISOString() } : request), updated_at: new Date().toISOString() }).eq('id', disclosureId);
+       }
       await writeIpEvent(db, { disclosure_id: disclosureId, actor_id: actorId, actor_role: String(role), action: 'register_file', details: { file_id: ins.data.id } });
       return res.status(201).json({ file: ins.data });
     } catch (error: any) {
@@ -838,12 +873,12 @@ export const registerIpRoutes = (app: Express) => {
        if (decision === 'request_update') {
          const message = String(req.body.message).trim();
          await db.from('ip_disclosure_findings').insert({ disclosure_id: disclosureId, author_id: actorId, author_role: String(role), category: 'admin', title: 'Update requested by Admin', body: message, severity: 'medium', source_type: 'reviewer', visibility: 'shared_researcher', is_preliminary: false });
-         await notifyResearcherOfFinding(db, disclosureId, actorId, 'Update requested by Admin', message, String((req as any).user?.name || role || 'Admin'));
+          await notifyResearcherOfFinding(db, disclosureId, actorId, 'Update requested by Super Admin', message, String((req as any).user?.name || role || 'Super Admin'));
        }
        if (decision === 'decline') {
          const message = String(req.body?.message || 'The disclosure was declined after administrative review.');
          await db.from('ip_disclosure_findings').insert({ disclosure_id: disclosureId, author_id: actorId, author_role: String(role), category: 'admin', title: 'Disclosure declined by Admin', body: message, severity: 'high', source_type: 'reviewer', visibility: 'shared_researcher', is_preliminary: false });
-         await notifyResearcherOfFinding(db, disclosureId, actorId, 'Disclosure declined by Admin', message, String((req as any).user?.name || role || 'Admin'));
+          await notifyResearcherOfFinding(db, disclosureId, actorId, 'Disclosure declined by Super Admin', message, String((req as any).user?.name || role || 'Super Admin'));
        }
       return res.json({ disclosure });
     } catch (error: any) {

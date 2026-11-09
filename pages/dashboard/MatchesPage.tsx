@@ -1,18 +1,13 @@
-import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Globe,
-  Handshake,
-  Info,
   Loader2,
   MessageSquare,
   Rocket,
-  Send as SendIcon,
   Sparkles,
   Target,
   User as UserIcon,
   Users,
-  X,
   Zap,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -25,6 +20,8 @@ import { EmbeddingService } from '../../services/embeddingService';
 import { MatchingService } from '../../services/matchingService';
 import { StorageService } from '../../services/storageService';
 import { AIProfile, ProjectStatus, User, UserRole } from '../../types';
+import { MatchEmpty, MatchLoading, MatchScore, MatchSearch, ProposalDialog } from '../../components/matches/MatchUi';
+import { messagesWorkspacePath } from '../../lib/workspaceLinks';
 
 export const MatchesPage = ({ 
   user, 
@@ -59,6 +56,11 @@ export const MatchesPage = ({
   const [isRerunning, setIsRerunning] = useState(false);
   const [showAllProjects, setShowAllProjects] = useState(false);
   const [showAllProfiles, setShowAllProfiles] = useState(false);
+  const [search, setSearch] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [proposalError, setProposalError] = useState('');
+  const [hasMatchProfile, setHasMatchProfile] = useState(Boolean(user?.embedding));
+  const matchSequence = useRef(0);
 
   const [isProposalModalOpen, setIsProposalModalOpen] = useState(false);
   const [proposalType, setProposalType] = useState<'collab' | 'interest'>('collab');
@@ -69,6 +71,14 @@ export const MatchesPage = ({
   const [selectedProject, setSelectedProject] = useState<any>(null);
   const [customProjectTitle, setCustomProjectTitle] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const lastTemplate = useRef({ subject: '', body: '' });
+
+  const applyTemplate = (template: { subject: string; body: string }, replace = false) => {
+    const previous = lastTemplate.current;
+    setSubject(value => replace || value === previous.subject ? template.subject : value);
+    setMessageBody(value => replace || value === previous.body ? template.body : value);
+    lastTemplate.current = template;
+  };
 
   useEffect(() => {
     if (user?.id) {
@@ -127,22 +137,23 @@ ${senderName}`
   };
 
   const handleExpressInterestClick = (project: any) => {
+    setProposalError('');
     setProposalType('interest');
     setSelectedMatch(project);
     const template = generateProposalTemplate('interest', project, user, project);
-    setSubject(template.subject);
-    setMessageBody(template.body);
+    applyTemplate(template, true);
     setIsProposalModalOpen(true);
   };
 
   const handleInitiateCollaborationClick = (profile: any) => {
+    setProposalError('');
+    setCustomProjectTitle('');
     setProposalType('collab');
     setSelectedMatch(profile);
     const defaultProj = myProjects.length > 0 ? myProjects[0] : { title: 'Collaborative Research Initiative', research_area: profile.research_area || 'Diagnostics Tools & Systems' };
     setSelectedProject(myProjects.length > 0 ? myProjects[0] : null);
     const template = generateProposalTemplate('collab', profile, user, defaultProj);
-    setSubject(template.subject);
-    setMessageBody(template.body);
+    applyTemplate(template, true);
     setIsProposalModalOpen(true);
   };
 
@@ -151,14 +162,12 @@ ${senderName}`
       setSelectedProject(null);
       const customProj = { title: customProjectTitle || 'Collaborative Research Initiative', research_area: selectedMatch?.research_area || 'Diagnostics Tools & Systems' };
       const template = generateProposalTemplate(proposalType, selectedMatch, user, customProj);
-      setSubject(template.subject);
-      setMessageBody(template.body);
+      applyTemplate(template);
     } else {
       const proj = myProjects.find(p => p.id === projId);
       setSelectedProject(proj);
       const template = generateProposalTemplate(proposalType, selectedMatch, user, proj);
-      setSubject(template.subject);
-      setMessageBody(template.body);
+      applyTemplate(template);
     }
   };
 
@@ -166,16 +175,17 @@ ${senderName}`
     setCustomProjectTitle(title);
     const customProj = { title: title || 'Collaborative Research Initiative', research_area: selectedMatch?.research_area || 'Diagnostics Tools & Systems' };
     const template = generateProposalTemplate(proposalType, selectedMatch, user, customProj);
-    setSubject(template.subject);
-    setMessageBody(template.body);
+    applyTemplate(template);
   };
 
   const handleSendProposal = async () => {
+    if (isSending || !subject.trim() || !messageBody.trim()) return;
     if (!user) {
       showToast("Authentication Required: Please sign in to send messages.", "error");
       return;
     }
     setIsSending(true);
+    setProposalError('');
     try {
       const tag = proposalType === 'collab' ? '[COLLABORATION_PROPOSAL]' : '[EXPRESSION_OF_INTEREST]';
       const fullText = `${tag}\n\nSubject: ${subject}\n\n${messageBody}`;
@@ -215,22 +225,26 @@ ${senderName}`
       showToast("Proposal sent successfully!", "success");
       setIsProposalModalOpen(false);
     } catch (err: any) {
+      setProposalError(err.message || 'Proposal could not be sent. Your message has been kept.');
       showToast(err.message || "Failed to send proposal.", "error");
     } finally {
       setIsSending(false);
     }
   };
 
-  const fetchMatches = async () => {
-    if (!user?.id || !user?.embedding) {
-      setLoading(false);
-      return;
-    }
-
+  const fetchMatches = useCallback(async (updated?: User) => {
+    const sequence = ++matchSequence.current;
     setLoading(true);
+    setLoadError('');
+    setIsProcessing(false);
     try {
+      let profile = updated || user;
+      if (!profile?.embedding && profile?.semantic_summary) profile = await StorageService.getCurrentProfile() || profile;
+      if (sequence !== matchSequence.current) return;
+      setHasMatchProfile(Boolean(profile?.embedding?.length));
+      if (!profile?.id || !profile.embedding?.length) { setProfileMatches([]); setProjectMatches([]); return; }
       // Safety: Ensure embedding is 768 before sending to Postgres
-      let currentEmbedding = user.embedding;
+      let currentEmbedding = profile.embedding;
       if (currentEmbedding.length !== 768) {
         currentEmbedding = currentEmbedding.slice(0, 768);
         if (currentEmbedding.length < 768) {
@@ -238,7 +252,8 @@ ${senderName}`
         }
       }
       
-      const { profiles, projects } = await StorageService.getMatches(user.id, currentEmbedding);
+      const { profiles, projects } = await StorageService.getMatches(profile.id, currentEmbedding, { throwOnError: true });
+      if (sequence !== matchSequence.current) return;
       
       if (profiles.length === 0 && projects.length === 0) {
         setProfileMatches([]);
@@ -274,25 +289,28 @@ ${senderName}`
       setLoading(false);
 
       // 2. BACKGROUND AI RE-RANKING: Asynchronously refine scores with cached or background Gemini ranking
-      if (user.ai_profile) {
+      if (profile.ai_profile) {
         setIsProcessing(true);
         (async () => {
-          const rankedProfiles = await MatchingService.rankMatches(user.ai_profile!, profiles);
-          const rankedProjects = await MatchingService.rankMatches(user.ai_profile!, projects);
+          const [rankedProfiles, rankedProjects] = await Promise.all([
+            MatchingService.rankMatches(profile.ai_profile!, profiles), MatchingService.rankMatches(profile.ai_profile!, projects),
+          ]);
+          if (sequence !== matchSequence.current) return;
           if (rankedProfiles && rankedProfiles.length > 0) setProfileMatches(rankedProfiles);
           if (rankedProjects && rankedProjects.length > 0) setProjectMatches(rankedProjects);
         })().catch((rankError) => {
           console.warn("Background AI Ranking silent fallback:", rankError);
         }).finally(() => {
-          setIsProcessing(false);
+          if (sequence === matchSequence.current) setIsProcessing(false);
         });
       }
     } catch (error) {
+      if (sequence !== matchSequence.current) return;
       console.error("Failed to fetch matches:", error);
-      setLoading(false);
+      setLoadError('Your project and people matches could not be loaded. Please try again.');
       setIsProcessing(false);
-    }
-  };
+    } finally { if (sequence === matchSequence.current) setLoading(false); }
+  }, [user]);
 
   const handleRerunMatching = async () => {
     if (!user?.id) {
@@ -349,7 +367,7 @@ ${senderName}`
       }
       
       // Trigger fetch matches immediately
-      await fetchMatches();
+      await fetchMatches({ ...user, ai_profile: freshProfile, ...(embedding ? { embedding } : {}) });
     } catch (error: any) {
       console.error("Failed to rerun matching:", error);
       showToast(error.message || "Ecosystem re-index failed. Please try again.", "error");
@@ -358,43 +376,14 @@ ${senderName}`
     }
   };
 
-  useEffect(() => {
-    const checkAndFetch = async () => {
-      if (!user?.id) return;
-      
-      // If user is missing embedding but has bio/semantic_summary, we might need a refresh
-      if (!user.embedding && user.semantic_summary) {
-        setLoading(true);
-        try {
-          // Re-fetch user profile once to see if it was updated in background
-          const updatedUser = await StorageService.getCurrentProfile();
-          if (updatedUser?.embedding) {
-            // This will trigger the fetchMatches effect below
-            setLoading(false);
-            return;
-          }
-        } catch (e) {
-          console.warn("Failed to check for user embedding refresh:", e);
-        }
-      }
-      
-      fetchMatches();
-    };
-    
-    checkAndFetch();
-  }, [user?.id, user?.embedding, user?.semantic_summary]);
+  useEffect(() => { void fetchMatches(); return () => { matchSequence.current += 1; }; }, [fetchMatches]);
 
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-10 gap-3">
-        <Loader2 className="animate-spin text-ug-teal" size={32} />
-        <p className="text-[11px] font-medium text-gray-400 tracking-wide animate-pulse">Finding matches...</p>
-      </div>
-    );
-  }
+  const matchesSearch = (item: any) => [item.title, item.name, item.research_area, item.role, item.ai_reasoning, item.description, item.semantic_summary].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase());
+  const visibleProjects = projectMatches.filter(matchesSearch);
+  const visibleProfiles = profileMatches.filter(matchesSearch);
 
   return (
-    <div className="space-y-5 font-sans text-sm">
+    <div className="min-w-0 space-y-4 font-sans text-sm [overflow-wrap:anywhere] [&_button]:min-h-11 dark:[&_.text-ug-teal]:text-teal-300">
       <header className="border-b border-slate-200/80 pb-5">
         <p className="text-xs font-medium text-ug-teal">Discovery workspace</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ug-navy md:text-3xl">Find your next match</h1>
@@ -402,14 +391,15 @@ ${senderName}`
       </header>
       
       {/* Sub-navigation tabs */}
-      <div className="grid grid-cols-2 gap-1 border border-slate-200/80 bg-slate-50 p-1 sm:inline-flex sm:w-auto">
+      <div role="group" aria-label="Match categories" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 sm:inline-flex sm:w-auto">
         <button
           type="button"
           onClick={() => setActiveTabSub('challenges')}
-          className={`flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold transition-all sm:min-w-36 ${
+          aria-pressed={activeTabSub === 'challenges'}
+          className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:min-w-36 sm:text-sm ${
             activeTabSub === 'challenges'
               ? 'bg-white text-ug-navy shadow-sm'
-              : 'text-slate-500 hover:text-ug-navy'
+              : 'text-slate-600 hover:text-ug-navy'
           }`}
         >
           <Sparkles size={14} className={activeTabSub === 'challenges' ? 'text-ug-teal' : ''} />
@@ -418,10 +408,11 @@ ${senderName}`
         <button
           type="button"
           onClick={() => setActiveTabSub('traditional')}
-          className={`flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold transition-all sm:min-w-36 ${
+          aria-pressed={activeTabSub === 'traditional'}
+          className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:min-w-36 sm:text-sm ${
             activeTabSub === 'traditional'
               ? 'bg-white text-ug-navy shadow-sm'
-              : 'text-slate-500 hover:text-ug-navy'
+              : 'text-slate-600 hover:text-ug-navy'
           }`}
         >
           <Target size={14} />
@@ -429,7 +420,7 @@ ${senderName}`
         </button>
       </div>
 
-      {activeTabSub === 'challenges' ? (
+      <div hidden={activeTabSub !== 'challenges'}>
         <IndustryChallengesMatcher 
           user={user} 
           setActiveTab={setActiveTab} 
@@ -437,16 +428,22 @@ ${senderName}`
           autoOpenCreateChallenge={autoOpenCreateChallenge}
           onCloseCreateChallenge={onCloseCreateChallenge}
         />
-      ) : (
-        <>
-           <div className="border border-slate-200/80 bg-white p-4 shadow-[0_8px_24px_-18px_rgba(26,26,75,0.35)] sm:p-6">
+      </div>
+      <div hidden={activeTabSub !== 'traditional'} className="space-y-4">
+          <MatchSearch query={search} onQuery={value => { setSearch(value); setShowAllProjects(false); setShowAllProfiles(false); }} label="Search projects and people">
+            <button type="button" onClick={() => navigate('/dashboard/profile')} className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">Refine profile</button>
+          </MatchSearch>
+          {loading ? <MatchLoading /> : loadError ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>{loadError}</p><button type="button" onClick={() => void fetchMatches()} className="mt-2 min-h-11 font-semibold underline">Retry matches</button></div> : !hasMatchProfile ? <MatchEmpty title="Complete your matching profile" description="Add your research background and interests to get personalised project and people recommendations." action={<button type="button" onClick={() => navigate('/dashboard/profile')} className="min-h-11 rounded-xl bg-ug-navy px-4 py-2 text-sm font-semibold text-white">Update profile</button>} /> : <>
+          {isProcessing && <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" aria-hidden="true" />Refining recommendations. You can explore the current matches.</p>}
+          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+           <section aria-label="Project matches" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
          <div className="mb-5 flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
            <div><h2 className="text-lg font-semibold tracking-tight text-ug-navy">Project matches</h2><p className="mt-1 text-xs text-slate-500">Projects where your profile may create value.</p></div>
 
           {/* Controls: Rerun Matching and Status */}
           <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={handleRerunMatching}
+              onClick={() => void handleRerunMatching()}
               disabled={isRerunning || isProcessing}
               className={`group flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-all duration-300 ${
                 isRerunning
@@ -462,7 +459,7 @@ ${senderName}`
               ) : (
                 <>
                   <Zap size={13} className="fill-current text-ug-teal group-hover:text-white transition-colors duration-200" />
-                  Rerun
+                  Refresh matches
                 </>
               )}
             </button>
@@ -476,24 +473,20 @@ ${senderName}`
 
 
 
-        <div className="space-y-3">
-          {(showAllProjects ? projectMatches : projectMatches.slice(0, 5)).map((proj, i) => (
-             <div key={proj.id} className="border border-slate-200/80 bg-white p-4 text-left transition-all hover:border-ug-teal/30 hover:shadow-sm sm:p-5">
+        <div className={`space-y-3 ${showAllProjects ? 'max-h-[48rem] overflow-y-auto pr-1' : ''}`}>
+          {(showAllProjects ? visibleProjects : visibleProjects.slice(0, 4)).map((proj) => (
+             <article key={proj.id} className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-ug-teal">
               <div className="flex items-start gap-3">
-                 <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-ug-navy/5 text-ug-navy">
+                  <div className="hidden h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-ug-navy sm:flex">
                   {proj.image_url && proj.image_url.trim() !== '' ?
                     <ImageWithFallback src={proj.image_url.split('|')[0]} fallbackSrc="" className="w-full h-full object-cover" alt="" /> :
                     <Globe size={20} />
                   }
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-3">
-                    <h4 className="min-w-0 text-sm font-semibold leading-snug tracking-tight text-ug-navy sm:text-base">{proj.title}</h4>
-                    {proj.ai_score !== undefined && proj.ai_score !== null && !isNaN(Number(proj.ai_score)) && (
-                       <span className="shrink-0 rounded-full bg-teal-50 px-2 py-1 text-xs font-semibold text-ug-teal">
-                        {Math.round(Number(proj.ai_score))}%
-                      </span>
-                    )}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="min-w-0 text-base font-semibold leading-snug text-ug-navy">{proj.title}</h3>
+                    <MatchScore value={proj.ai_score} />
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                      {proj.research_area && <span className="text-xs font-medium text-slate-500">{proj.research_area}</span>}
@@ -512,27 +505,28 @@ ${senderName}`
                     <p className="mt-2 line-clamp-2 text-sm font-normal leading-relaxed text-slate-600">{proj.ai_reasoning || proj.description || 'Profile alignment identified from your matching signals.'}</p>
                 </div>
               </div>
-               <div className="mt-4 flex justify-stretch border-t border-slate-100 pt-4 sm:justify-end">
-                 <button onClick={(e) => { e.stopPropagation(); handleExpressInterestClick(proj); }} className="w-full bg-ug-navy px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-ug-teal active:scale-[.98] sm:w-auto">Express interest</button>
-              </div>
-            </div>
+               <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:flex-wrap sm:justify-end">
+                 <button type="button" onClick={() => navigate(`/projects/${proj.id}`)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-600">View project</button>
+                 <button type="button" onClick={() => handleExpressInterestClick(proj)} className="rounded-lg bg-ug-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-ug-teal">Express interest</button>
+               </div>
+            </article>
           ))}
-          {projectMatches.length > 5 && !showAllProjects && (
+          {visibleProjects.length > 4 && (
             <button 
-              onClick={() => setShowAllProjects(true)}
+              onClick={() => setShowAllProjects(value => !value)}
                className="w-full border border-dashed border-slate-200 py-3 text-xs font-semibold text-slate-500 transition-all hover:border-ug-teal hover:text-ug-teal"
             >
-              See {projectMatches.length - 5} More Projects
+              {showAllProjects ? 'Show fewer projects' : `View all ${visibleProjects.length} projects`}
             </button>
           )}
 
-          {projectMatches.length === 0 && (
-            <div className="py-10 text-center bg-gray-50/50 rounded-2xl border-2 border-dashed border-gray-100 p-6">
+          {visibleProjects.length === 0 && (
+            <div className="py-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 p-5">
                <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm text-gray-200">
                   <Rocket size={28} />
                </div>
-               <h4 className="text-sm font-bold text-ug-navy mb-2">No project matches yet</h4>
-               <p className="text-[11px] font-medium text-gray-400 max-w-xs mx-auto leading-relaxed mb-4">
+               <h3 className="text-base font-semibold text-ug-navy mb-2">{search ? 'No projects match your search' : 'No project matches yet'}</h3>
+               <p className="text-sm text-slate-500 max-w-xs mx-auto leading-relaxed mb-4">
                  No initiatives align with your profile yet. Try exploring the project directory.
                </p>
                <button
@@ -544,17 +538,17 @@ ${senderName}`
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-       <div className="border border-slate-200/80 bg-white p-4 shadow-[0_8px_24px_-18px_rgba(26,26,75,0.35)] sm:p-6">
+       <section aria-label="Suggested collaborators" className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
          <div className="mb-5 flex items-center gap-2.5 border-b border-slate-100 pb-4">
            <Users size={16} className="text-ug-teal" />
            <div><h2 className="text-lg font-semibold tracking-tight text-ug-navy">Suggested collaborators</h2><p className="mt-1 text-xs text-slate-500">People with complementary expertise.</p></div>
         </div>
 
-        <div className="space-y-3">
-           {(showAllProfiles ? profileMatches : profileMatches.slice(0, 5)).map((collab, i) => (
-             <div key={collab.id} className="border border-slate-200/80 bg-white p-4 text-left transition-all hover:border-ug-teal/30 hover:shadow-sm sm:p-5">
+        <div className={`space-y-3 ${showAllProfiles ? 'max-h-[48rem] overflow-y-auto pr-1' : ''}`}>
+           {(showAllProfiles ? visibleProfiles : visibleProfiles.slice(0, 4)).map((collab) => (
+             <article key={collab.id} className="rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-ug-teal">
                <div className="flex items-start gap-3">
                  <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg overflow-hidden bg-ug-navy shrink-0">
                    {collab.avatar_url || collab.image_url ?
@@ -563,16 +557,12 @@ ${senderName}`
                    }
                  </div>
                  <div className="min-w-0 flex-1">
-                   <div className="flex items-start justify-between gap-3">
+                   <div className="flex flex-wrap items-start justify-between gap-2">
                      <div className="min-w-0">
-                         <h4 className="truncate text-sm font-semibold tracking-tight text-ug-navy sm:text-base">{collab.name || 'UG Science Partner'}</h4>
-                         <p className="truncate text-xs font-medium text-ug-teal">{collab.role}</p>
+                         <h3 className="break-words text-base font-semibold text-ug-navy">{collab.name || 'UG Science Partner'}</h3>
+                         <p className="mt-1 text-xs text-slate-500">{collab.role}</p>
                      </div>
-                     {collab.ai_score !== undefined && collab.ai_score !== null && !isNaN(Number(collab.ai_score)) && (
-                       <span className="shrink-0 rounded-full bg-teal-50 px-2 py-1 text-xs font-semibold text-ug-teal">
-                         {Math.round(Number(collab.ai_score))}%
-                       </span>
-                     )}
+                     <MatchScore value={collab.ai_score} />
                    </div>
                    {(collab.ai_reasoning || collab.semantic_summary) && (
                        <p className="mt-2 line-clamp-2 text-sm font-normal leading-relaxed text-slate-600">
@@ -585,104 +575,61 @@ ${senderName}`
                  <button
                    onClick={(e) => {
                      e.stopPropagation();
-                     if (setLocalInitialThreadId && setActiveTab) {
-                       setLocalInitialThreadId(collab.id);
-                       setActiveTab('messages');
-                     }
+                      navigate(messagesWorkspacePath({ recipientId: collab.id }));
                    }}
-                      className="w-full border border-slate-200 bg-white px-2 py-2.5 text-xs font-semibold text-ug-navy transition hover:border-ug-teal hover:text-ug-teal active:scale-[.98] sm:w-auto sm:flex-none sm:px-3"
+                       className="flex w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-ug-navy sm:w-auto"
                    title="Open direct chat"
                  >
                    <span className="flex items-center gap-1"><MessageSquare size={12} /> Chat</span>
                  </button>
                  <button
                    onClick={(e) => { e.stopPropagation(); handleInitiateCollaborationClick(collab); }}
-                      className="w-full bg-ug-navy px-2 py-2.5 text-xs font-semibold text-white transition hover:bg-ug-teal active:scale-[.98] sm:w-auto sm:flex-none sm:px-3.5"
+                      className="w-full rounded-lg bg-ug-navy px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-ug-teal sm:w-auto"
                  >
-                   Initiate Proposal
+                   Propose collaboration
                  </button>
                </div>
-             </div>
+             </article>
            ))}
 
-            {profileMatches.length > 5 && !showAllProfiles && (
+            {visibleProfiles.length > 4 && (
                <button
-                 onClick={() => setShowAllProfiles(true)}
+                 onClick={() => setShowAllProfiles(value => !value)}
                   className="w-full border border-dashed border-slate-200 py-3 text-xs font-semibold text-slate-500 transition-all hover:border-ug-teal hover:text-ug-teal"
                >
-                 See {profileMatches.length - 5} More Collaborators
+                 {showAllProfiles ? 'Show fewer people' : `View all ${visibleProfiles.length} people`}
                </button>
              )}
 
-            {profileMatches.length === 0 && (
-              <div className="py-10 text-center border-2 border-dashed border-gray-100 rounded-2xl bg-gray-50/50 p-6">
+            {visibleProfiles.length === 0 && (
+              <div className="py-8 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50 p-5">
                  <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm text-gray-200">
                     <Users size={28} />
                  </div>
-                 <h4 className="text-sm font-bold text-ug-navy mb-2">No collaborators yet</h4>
-                 <p className="text-[11px] font-medium text-gray-400 max-w-xs mx-auto leading-relaxed">
+                 <h3 className="text-base font-semibold text-ug-navy mb-2">{search ? 'No people match your search' : 'No collaborators yet'}</h3>
+                 <p className="text-sm text-slate-500 max-w-xs mx-auto leading-relaxed">
                    As more researchers and partners join, matches will appear here. Refine your research summary to improve results.
                  </p>
               </div>
             )}
         </div>
+      </section>
       </div>
+      </>}
 
       {/* --- INTERACTIVE PROPOSAL MODAL --- */}
-      <AnimatePresence>
         {isProposalModalOpen && selectedMatch && (
-          <div className="fixed inset-0 bg-ug-navy/60 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 15 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
-               className="relative flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col space-y-5 overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl sm:p-6 md:p-8"
-            >
-              {/* Header */}
-              <div className="flex items-start justify-between border-b border-gray-100 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-ug-navy/5 rounded-xl flex items-center justify-center text-ug-navy shrink-0">
-                    {proposalType === 'collab' ? <Handshake size={20} /> : <Sparkles size={20} className="text-ug-teal" />}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-ug-navy text-sm tracking-tight">
-                      {proposalType === 'collab' ? 'Collaboration Proposal' : 'Express Interest'}
-                    </h3>
-                    <p className="text-[11px] text-gray-400 font-medium">Review and edit before sending</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsProposalModalOpen(false)}
-                  className="p-2 hover:bg-gray-100 rounded-full text-gray-400 hover:text-ug-navy transition"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Match Details Box */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-gray-50/50 border border-gray-100 rounded-2xl">
-                <div>
-                  <p className="text-[11px] font-semibold text-gray-400 tracking-wide leading-none mb-1">From</p>
-                  <p className="font-bold text-xs text-ug-navy">{user?.name || 'My Profile'}</p>
-                  <p className="text-[11px] text-gray-500 truncate font-medium">{user?.department || 'UG Research Directorate'}</p>
-                </div>
-                <div className="sm:border-l border-gray-200/60 sm:pl-4">
-                  <p className="text-[11px] font-semibold text-gray-400 tracking-wide leading-none mb-1">To</p>
-                  <p className="font-bold text-xs text-ug-navy truncate">{selectedMatch.name || selectedMatch.owner_name || 'Ecosystem Partner'}</p>
-                  <p className="text-[11px] text-ug-teal font-semibold truncate">{selectedMatch.role || 'Principal Investigator'}</p>
-                </div>
-              </div>
-
+          <ProposalDialog title={proposalType === 'collab' ? 'Collaboration proposal' : 'Express interest'} recipient={selectedMatch.name || selectedMatch.owner_name || 'Ecosystem Partner'} subject={subject} message={messageBody} onSubject={setSubject} onMessage={setMessageBody} onSubmit={() => void handleSendProposal()} onClose={() => setIsProposalModalOpen(false)} pending={isSending} error={proposalError}>
               {/* Project Association and Variables Controls */}
               {proposalType === 'collab' && (
                 <div className="space-y-4">
                   <div className="text-left">
-                    <label className="block text-[11px] font-semibold text-ug-navy tracking-wide mb-1.5">Your project</label>
+                    <label htmlFor="collaboration-project" className="mb-1.5 block text-sm font-medium text-ug-navy">Your project</label>
                     <select
+                      id="collaboration-project"
                       value={selectedProject?.id || 'custom'}
                       onChange={(e) => handleProjectChangeInModal(e.target.value)}
-                      className="w-full bg-gray-50/50 border border-gray-100 rounded-xl px-4 py-3 text-xs font-bold text-ug-navy focus:outline-none focus:border-ug-teal focus:ring-1 focus:ring-ug-teal"
+                      className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-ug-navy"
                     >
                       {myProjects.map((proj) => (
                         <option key={proj.id} value={proj.id}>
@@ -695,81 +642,23 @@ ${senderName}`
 
                   {(!selectedProject) && (
                     <div className="text-left">
-                      <label className="block text-[11px] font-semibold text-ug-navy tracking-wide mb-1.5">Custom topic</label>
+                      <label htmlFor="collaboration-topic" className="mb-1.5 block text-sm font-medium text-ug-navy">Custom topic</label>
                       <input
+                        id="collaboration-topic"
                         type="text"
                         placeholder="e.g. Biomedical Laboratory Device Co-validation"
                         value={customProjectTitle}
                         onChange={(e) => handleCustomTitleChange(e.target.value)}
-                        className="w-full bg-gray-50/50 border border-gray-100 rounded-xl px-4 py-3 text-xs font-bold text-ug-navy focus:outline-none focus:border-ug-teal focus:ring-1 focus:ring-ug-teal"
+                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-base text-ug-navy sm:text-sm"
                       />
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Subject Editor */}
-              <div className="text-left space-y-1.5">
-                <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Subject</label>
-                <input
-                  type="text"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="w-full bg-gray-50/50 border border-gray-100 rounded-xl px-4 py-3 text-xs font-bold text-ug-navy focus:outline-none focus:border-ug-teal focus:ring-1 focus:ring-ug-teal"
-                />
-              </div>
-
-              {/* Message Body Editor */}
-              <div className="text-left space-y-1.5">
-                <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Message</label>
-                <textarea
-                  rows={8}
-                  value={messageBody}
-                  onChange={(e) => setMessageBody(e.target.value)}
-                  className="w-full bg-gray-50/50 border border-gray-100 rounded-2xl p-4 text-xs font-medium text-gray-700 leading-relaxed font-sans focus:outline-none focus:border-ug-teal focus:ring-1 focus:ring-ug-teal resize-none"
-                />
-              </div>
-
-              {/* Security note */}
-              <div className="flex items-center gap-2 p-3 bg-blue-50/30 rounded-xl border border-blue-100/50 text-left">
-                <Info size={14} className="text-blue-600 shrink-0" />
-                <p className="text-[11px] text-blue-800 font-medium leading-normal">
-                  A link to your researcher portfolio is attached automatically.
-                </p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 border-t border-gray-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setIsProposalModalOpen(false)}
-                  className="px-5 py-2.5 bg-white border border-gray-200 rounded-xl text-[11px] font-semibold tracking-wide hover:bg-gray-50 transition-all active:scale-95"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isSending}
-                  onClick={handleSendProposal}
-                  className="px-6 py-2.5 bg-ug-navy text-white rounded-xl text-[11px] font-semibold tracking-wide hover:bg-ug-teal transition-all flex items-center gap-2 disabled:bg-gray-100 disabled:text-gray-400 active:scale-95"
-                >
-                  {isSending ? (
-                    <>
-                      <Loader2 className="animate-spin" size={13} /> Sending...
-                    </>
-                  ) : (
-                    <>
-                      <SendIcon size={12} /> Send Proposal
-                    </>
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          </div>
+          </ProposalDialog>
         )}
-      </AnimatePresence>
-        </>
-      )}
+      </div>
     </div>
   );
 };

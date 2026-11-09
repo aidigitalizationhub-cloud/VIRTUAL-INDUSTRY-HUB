@@ -1,14 +1,9 @@
-// Centralised IP role checks. Frontend enum lacks TTO/Super Admin,
-// so backend accepts those role strings from profiles.role as well as Admin fallback.
+// Centralised IP role checks. Legacy role names are migration-only and have no
+// permissions after the role migration is applied.
 
-export const isAdminRole = (role: unknown): boolean =>
-  role === 'Admin' || role === 'Super Admin';
-
-export const isTtoRole = (role: unknown): boolean =>
-  role === 'TTO' || role === 'TTO/IP' || role === 'IP Office' || role === 'Admin';
-
-export const isSuperAdminRole = (role: unknown): boolean =>
-  role === 'Super Admin' || role === 'Admin';
+export const isTtoIpAdminRole = (role: unknown): boolean => role === 'TTO/IP Admin';
+export const isSuperAdminRole = (role: unknown): boolean => role === 'Super Admin';
+export const isAdminRole = isSuperAdminRole;
 
 export const canViewDisclosure = (params: {
   disclosureResearcherId: string;
@@ -17,14 +12,13 @@ export const canViewDisclosure = (params: {
   disclosureStatus?: string;
 }): boolean => {
   if (params.viewerId === params.disclosureResearcherId) return true;
-  if (isAdminRole(params.viewerRole)) return true;
-  if (isTtoRole(params.viewerRole)) return params.disclosureStatus === undefined || ['tto_review', 'tto_completed', 'super_admin_review'].includes(params.disclosureStatus);
   if (isSuperAdminRole(params.viewerRole)) return true;
+  if (isTtoIpAdminRole(params.viewerRole)) return params.disclosureStatus === undefined || ['tto_review', 'tto_completed', 'super_admin_review'].includes(params.disclosureStatus);
   return false;
 };
 
 export const canAdminReview = (role: unknown): boolean => isAdminRole(role);
 
-export const canTtoReview = (role: unknown): boolean => isTtoRole(role);
+export const canTtoReview = (role: unknown): boolean => isTtoIpAdminRole(role) || isSuperAdminRole(role);
 
 export const canDecidePublication = (role: unknown): boolean => isSuperAdminRole(role);

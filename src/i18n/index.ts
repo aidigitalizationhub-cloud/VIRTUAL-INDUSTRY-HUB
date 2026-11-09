@@ -47,6 +47,8 @@ export const loadLanguageAsync = async (lng: string): Promise<void> => {
       default:
         return;
     }
+    const { uiResources } = await import('./uiResources');
+    i18n.addResourceBundle(code, 'ui', uiResources[code], true, true);
     i18n.addResourceBundle(code, 'common', bundle, true, true);
     loadedLanguages.add(code);
   } catch (error) {
@@ -59,12 +61,12 @@ i18n
   .use(initReactI18next)
   .init({
     resources: {
-      en: { common: enCommon },
+      en: { common: enCommon, ui: {} },
     },
     fallbackLng: 'en',
     supportedLngs: ['en', 'fr', 'ak', 'sw'],
     defaultNS: 'common',
-    ns: ['common'],
+    ns: ['common', 'ui'],
     detection: {
       order: ['localStorage', 'navigator'],
       lookupLocalStorage: 'i18nextLng',
@@ -81,12 +83,14 @@ i18n
 // Automatically trigger dynamic load when language changes
 i18n.on('languageChanged', (lng) => {
   if (lng) {
+    if (typeof document !== 'undefined') document.documentElement.lang = languageCode(lng);
     loadLanguageAsync(languageCode(lng));
   }
 });
 
 // Load initially detected language if it's not English
 const initialLng = i18n.language ? languageCode(i18n.language) : 'en';
+if (typeof document !== 'undefined') document.documentElement.lang = initialLng;
 if (initialLng && initialLng !== 'en') {
   loadLanguageAsync(initialLng);
 }

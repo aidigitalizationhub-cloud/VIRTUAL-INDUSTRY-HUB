@@ -54,13 +54,27 @@
     .progress { height: 100%; background: var(--cyan); width: 10%; transition: width .3s ease; }
     .hint { position: fixed; right: 2rem; top: 1.5rem; color: #718096; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
     .tag { display: inline-block; border: 1px solid rgba(183,235,114,.45); color: var(--lime); border-radius: 999px; padding: .4rem .7rem; margin: .25rem .25rem 0 0; font-size: .8rem; }
+    .techline { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: .7rem; max-width: 1180px; margin-top: 1.2rem; }
+    .techline .step { position: relative; min-height: 150px; padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: linear-gradient(145deg, rgba(255,255,255,.08), rgba(255,255,255,.025)); }
+    .techline .step:not(:last-child):after { content: '\2192'; position: absolute; right: -.65rem; top: 50%; color: var(--cyan); font-size: 1.2rem; z-index: 2; }
+    .step-no { color: var(--cyan); font-weight: 800; font-size: .75rem; letter-spacing: .1em; }
+    .codebox { background: #050b14; border: 1px solid rgba(86,216,228,.25); border-radius: 1rem; padding: 1rem 1.2rem; font: .86rem/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; color: #bcecf1; white-space: pre-wrap; max-width: 1000px; }
+    .codebox .dim { color: #718096; } .codebox .gold { color: var(--orange); } .codebox .green { color: var(--lime); }
+    .mock { max-width: 1150px; display: grid; grid-template-columns: 190px 1fr; min-height: 310px; border: 1px solid rgba(255,255,255,.16); border-radius: 1.1rem; overflow: hidden; background: #f6f8fb; color: #14253b; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+    .mock-nav { background: #0e2037; color: #dce8f3; padding: 1rem; } .mock-nav b { display: block; color: #68dbe2; margin-bottom: 1.2rem; } .mock-nav span { display: block; padding: .55rem .6rem; margin: .18rem 0; border-radius: .45rem; font-size: .78rem; color: #9eb1c6; } .mock-nav span.active { background: #1b3a50; color: white; }
+    .mock-main { padding: 1.1rem 1.3rem; } .mock-top { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dce3eb; padding-bottom:.8rem; } .mock-top strong { font-size: 1.1rem; } .mock-chip { font-size: .68rem; padding: .35rem .55rem; border-radius:99px; color:#27704d; background:#dff5e8; }
+    .mock-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:.7rem; margin-top:.9rem; } .mock-card { background:white; border:1px solid #e0e7ef; border-radius:.65rem; padding:.8rem; } .mock-card small { color:#6b7d90; font-size:.65rem; } .mock-card h4 { margin:.4rem 0; font-size:.85rem; } .mock-card p { color:#718096; font-size:.68rem; line-height:1.35; margin:0; } .mock-bar { margin-top:.7rem; height:7px; border-radius:99px; background:#e7edf2; overflow:hidden; } .mock-bar i { display:block; height:100%; background:linear-gradient(90deg,#53d4df,#a9e96e); }
+    .screen-flow { display:grid; grid-template-columns: 1fr .28fr 1fr .28fr 1fr; align-items:center; max-width:1150px; margin-top:1.3rem; } .screen-box { min-height:180px; border-radius:1rem; padding:1.1rem; border:1px solid var(--line); background:var(--panel); } .screen-arrow { color:var(--lime); text-align:center; font-size:1.5rem; }
+    .pill-row { display:flex; flex-wrap:wrap; gap:.45rem; margin-top:.8rem; } .pill { padding:.35rem .55rem; border-radius:.45rem; font-size:.72rem; background:rgba(86,216,228,.12); color:#a9edf1; border:1px solid rgba(86,216,228,.25); }
     .closing { background: radial-gradient(circle at 20% 80%, rgba(243,149,196,.18), transparent 28%), radial-gradient(circle at 80% 20%, rgba(86,216,228,.2), transparent 30%), var(--navy); }
     @media (max-width: 750px) {
       body { overflow: auto; }
       .slide { min-height: 100svh; padding: 12vh 7vw 10vh; }
-      .grid, .grid.two, .architecture { grid-template-columns: 1fr; }
+      .grid, .grid.two, .architecture, .techline, .screen-flow { grid-template-columns: 1fr; }
       .flow { flex-direction: column; }
       .flow .arrow { transform: rotate(90deg); align-self: center; }
+      .techline .step:not(:last-child):after { content: '\2193'; right: auto; top: auto; bottom: -.8rem; left: 50%; }
+      .mock { grid-template-columns: 1fr; } .mock-nav { display:none; } .mock-cards { grid-template-columns:1fr; }
       .hint { display: none; }
       .footer { left: 7vw; right: 7vw; }
     }
@@ -133,7 +147,97 @@
     </section>
 
     <section class="slide">
-      <div class="eyebrow">05 | TTO / IP governance</div>
+      <div class="eyebrow">05 | Matching engine | stage 1</div>
+      <h2>Matching starts with meaning, not just keywords.</h2>
+      <p class="lede">Profiles, disclosures and project descriptions are mapped into the same 768-dimensional vector space.</p>
+      <div class="techline">
+        <div class="step"><span class="step-no">INPUT</span><h3>Profile or inquiry</h3><p>Research interests, skills, needs, domain and collaboration intent.</p></div>
+        <div class="step"><span class="step-no">VECTORIZE</span><h3>Embedding API</h3><p>Text is normalized and sent through the authenticated embedding route.</p></div>
+        <div class="step"><span class="step-no">RETRIEVE</span><h3>pgvector RPC</h3><p>Cosine similarity searches profiles and projects in PostgreSQL.</p></div>
+        <div class="step"><span class="step-no">CANDIDATES</span><h3>Top-20 pool</h3><p>Only visible, authorized projects and profiles enter the next stage.</p></div>
+      </div>
+      <div class="codebox" style="margin-top:1.2rem"><span class="dim">similarity(u, v)</span> = cosine(query_vector, candidate_vector)
+<span class="dim">embedding dimension</span> = 768
+<span class="dim">retrieval</span> = match_profiles(...) + match_projects(...)</div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">06 | Matching engine | stage 2</div>
+      <h2>Deterministic scoring is authoritative. AI explains the fit.</h2>
+      <div class="screen-flow">
+        <div class="screen-box"><span class="step-no">A | LOCAL SCORE</span><h3>Auditable ranking</h3><p>Similarity contributes up to 80 points. Shared domain keywords add 8 points each.</p><div class="pill-row"><span class="pill">similarity</span><span class="pill">domain overlap</span><span class="pill">clamp 50-98</span></div></div>
+        <div class="screen-arrow">&#8594;</div>
+        <div class="screen-box"><span class="step-no">B | LLM ENRICHMENT</span><h3>Qualitative reasoning</h3><p>The model receives the candidate set and returns an explanation and alignment label.</p><div class="pill-row"><span class="pill">reasoning</span><span class="pill">alignment label</span><span class="pill">fallback provider</span></div></div>
+        <div class="screen-arrow">&#8594;</div>
+        <div class="screen-box"><span class="step-no">C | RESULT</span><h3>Human-readable match</h3><p>The final UI shows the score, rationale and next action without trusting an unverified LLM number.</p><div class="pill-row"><span class="pill">85+ Highly Compatible</span><span class="pill">70+ Strategic</span></div></div>
+      </div>
+      <p style="margin-top:1.2rem"><span class="accent">Why this matters:</span> the model can enrich the explanation, but it cannot silently rewrite the ranking.</p>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">07 | RAG architecture</div>
+      <h2>Retrieval-Augmented Generation grounds the answer in platform data.</h2>
+      <div class="techline">
+        <div class="step"><span class="step-no">1 | INGEST</span><h3>Build the knowledge base</h3><p>Profiles, projects, documents and vetted news are normalized into searchable records.</p></div>
+        <div class="step"><span class="step-no">2 | INDEX</span><h3>Embed and store</h3><p>Embeddings are stored with metadata in PostgreSQL + pgvector.</p></div>
+        <div class="step"><span class="step-no">3 | RETRIEVE</span><h3>Find relevant context</h3><p>The query retrieves authorized top candidates instead of sending the whole database to the model.</p></div>
+        <div class="step"><span class="step-no">4 | GENERATE</span><h3>Explain with context</h3><p>The model synthesizes a rationale from the retrieved candidates and records provenance.</p></div>
+      </div>
+      <div class="codebox" style="margin-top:1.2rem"><span class="gold">User intent</span> &#8594; <span class="green">embedding</span> &#8594; <span class="gold">authorized context</span> &#8594; <span class="green">LLM reasoning</span> &#8594; <span class="gold">auditable result</span>
+<span class="dim">Security boundary:</span> retrieval happens after visibility and ownership rules are applied.</div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">08 | AI project screening</div>
+      <h2>Screening turns an uploaded disclosure into structured review evidence.</h2>
+      <div class="flow">
+        <div class="node"><h3>Upload</h3><p>PDF, DOCX or supporting media is validated by size, extension and MIME type.</p></div><div class="arrow">&#8594;</div>
+        <div class="node"><h3>Extract</h3><p>Document text and project fields are parsed into structured JSON.</p></div><div class="arrow">&#8594;</div>
+        <div class="node"><h3>Screen</h3><p>AI checks completeness, technical signals, risks, market context and evidence gaps.</p></div><div class="arrow">&#8594;</div>
+        <div class="node"><h3>Review</h3><p>TTO/IP specialists verify findings before publication or restriction.</p></div>
+      </div>
+      <div class="grid two" style="margin-top:1.2rem">
+        <div class="card"><strong>AI advisory, not automatic approval</strong><p>Screening findings support human review. They do not publish a project or replace institutional judgment.</p></div>
+        <div class="card"><strong>Provenance by default</strong><p>Provider, model, prompt version, subject, timestamp and summary are stored in the AI decision ledger.</p></div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">09 | Interface snapshot | matching dashboard</div>
+      <h2>What the technical pipeline feels like to a user.</h2>
+      <div class="mock">
+        <aside class="mock-nav"><b>UG / HUB</b><span class="active">Match intelligence</span><span>My projects</span><span>Messages</span><span>Challenges</span><span>Profile</span></aside>
+        <div class="mock-main">
+          <div class="mock-top"><strong>Recommended collaborators</strong><span class="mock-chip">768-D SEARCH ACTIVE</span></div>
+          <p style="font-size:.78rem;color:#68788b;margin:.8rem 0">Based on your research profile, collaboration goals and project interests.</p>
+          <div class="mock-cards">
+            <div class="mock-card"><small>PROJECT MATCH</small><h4>Rapid diagnostic platform</h4><p>Shared signals: diagnostic, health, research</p><div class="mock-bar"><i style="width:92%"></i></div><small>92% | Highly Compatible</small></div>
+            <div class="mock-card"><small>RESEARCHER MATCH</small><h4>Biomedical engineering lab</h4><p>Shared signals: vaccine, partner, funding</p><div class="mock-bar"><i style="width:84%"></i></div><small>84% | Strategic Match</small></div>
+            <div class="mock-card"><small>CHALLENGE MATCH</small><h4>Low-cost screening</h4><p>Shared signals: diagnostic, malaria</p><div class="mock-bar"><i style="width:78%"></i></div><small>78% | Strategic Match</small></div>
+          </div>
+        </div>
+      </div>
+      <p style="margin-top:1rem"><span class="accent">Presenter note:</span> this screen is a presentation visual representing the live matching experience; the score is produced by the hybrid pipeline shown in the previous slides.</p>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">10 | Interface snapshot | governed screening</div>
+      <h2>AI recommendations become institutional action through review queues.</h2>
+      <div class="mock">
+        <aside class="mock-nav"><b>IAST / REVIEW</b><span class="active">Screening queue</span><span>Evidence files</span><span>Findings</span><span>Publication review</span><span>Audit ledger</span></aside>
+        <div class="mock-main">
+          <div class="mock-top"><strong>Project screening queue</strong><span class="mock-chip">TTO / IP REVIEW</span></div>
+          <div class="mock-cards">
+            <div class="mock-card"><small>DISCLOSURE</small><h4>Portable malaria assay</h4><p>AI advisory: strong technical signal. Evidence gap: validation data.</p><div class="pill-row"><span class="pill" style="color:#9b5b13;background:#fff1d8">Needs review</span></div></div>
+            <div class="mock-card"><small>EVIDENCE</small><h4>Prototype report.pdf</h4><p>Private file. Reviewer access is logged and time-limited.</p><div class="pill-row"><span class="pill" style="color:#27704d;background:#dff5e8">Clean</span></div></div>
+            <div class="mock-card"><small>DECISION</small><h4>Publication pathway</h4><p>Human specialist finding required before Super Admin decision.</p><div class="pill-row"><span class="pill" style="color:#704f9b;background:#efe2ff">TTO completed</span></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">11 | TTO / IP governance</div>
       <h2>Evidence is reviewed before it becomes a public claim.</h2>
       <p class="lede">The platform separates researcher submissions, AI advisory findings, specialist review and final publication decisions.</p>
       <div class="grid" style="margin-top:1.4rem">
@@ -145,7 +249,7 @@
     </section>
 
     <section class="slide">
-      <div class="eyebrow">06 | Technical architecture</div>
+      <div class="eyebrow">12 | Technical architecture</div>
       <h2>A practical full-stack foundation for a governed marketplace.</h2>
       <div class="architecture">
         <div class="layer"><h3>React 19 SPA</h3><p>Role-based dashboards, project discovery, inbox, localization and theme support.</p></div>
@@ -158,7 +262,7 @@
     </section>
 
     <section class="slide">
-      <div class="eyebrow">07 | Security by design</div>
+      <div class="eyebrow">13 | Security by design</div>
       <h2>Private research deserves more than a hidden button.</h2>
       <div class="grid" style="margin-top:1.4rem">
         <div class="card"><div class="number">01</div><strong>Identity</strong><p>Better Auth provides the application session. The canonical user ID links profiles and ownership.</p></div>
@@ -170,7 +274,7 @@
     </section>
 
     <section class="slide">
-      <div class="eyebrow">08 | What has been delivered</div>
+      <div class="eyebrow">14 | What has been delivered</div>
       <h2>A working platform with a hardening path.</h2>
       <div class="grid two" style="margin-top:1.4rem">
         <div class="card"><strong class="accent">Delivered</strong><p>Role-based portals, project workflows, EOIs, conversations, bookmarks, challenges, matching, AI provenance and private storage routes.</p></div>
@@ -181,7 +285,7 @@
     </section>
 
     <section class="slide closing">
-      <div class="eyebrow">09 | The outcome</div>
+      <div class="eyebrow">15 | The outcome</div>
       <h2>Turning institutional knowledge into governed opportunity.</h2>
       <p class="lede">The UG Virtual Industry Hub is not only a project directory. It is a digital operating layer for discovery, review, collaboration and technology transfer.</p>
       <p class="quote" style="margin-top:2rem">Research. Evidence. Trust. Partnership.</p>

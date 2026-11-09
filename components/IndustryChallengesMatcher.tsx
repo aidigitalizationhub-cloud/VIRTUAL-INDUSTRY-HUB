@@ -1,72 +1,39 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { 
   Sparkles, Loader2, DollarSign, Calendar, 
   MapPin, X, Check, Briefcase,
-  Info, MessageSquare, Send as SendIcon, Rocket, Users, Bookmark, User as UserIcon,
+   Info, MessageSquare, Users, Bookmark, User as UserIcon,
   ChevronDown, ChevronUp, CheckCircle, AlertCircle
 } from 'lucide-react';
 import { User, IndustryChallenge, ChallengeMatch } from '../types';
 import { useToast } from '../contexts/ToastContext';
 import { StorageService } from '../services/storageService';
 import { ChallengeService } from '../services/challengeService';
+import { MatchEmpty, MatchLoading, MatchScore, MatchSearch, ProposalDialog, matchScore } from './matches/MatchUi';
+import ImageWithFallback from './ImageWithFallback';
+import { useNavigate } from 'react-router-dom';
+import { messagesWorkspacePath } from '../lib/workspaceLinks';
 
-// Breathtaking circular progress gauge
-const CircularProgress = ({ score }: { score: number }) => {
-  const radius = 18;
-  const strokeWidth = 3.5;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (score / 100) * circumference;
-
-  return (
-    <div className="relative flex items-center justify-center w-12 h-12 shrink-0 bg-white rounded-full shadow-inner border border-gray-100">
-      <svg className="w-full h-full transform -rotate-90">
-        <circle
-          cx="24"
-          cy="24"
-          r={radius}
-          className="text-gray-100 stroke-current"
-          strokeWidth={strokeWidth}
-          fill="transparent"
-        />
-        <circle
-          cx="24"
-          cy="24"
-          r={radius}
-          className="text-ug-teal stroke-current"
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-          strokeLinecap="round"
-          fill="transparent"
-        />
-      </svg>
-      <span className="absolute text-[10px] font-semibold text-ug-navy">
-        {score}%
-      </span>
-    </div>
-  );
-};
-
-// Rich score breakdown detail
+// Display only scoring dimensions supplied by the existing matching service.
 const ScoreBreakdown = ({ match }: { match: ChallengeMatch }) => {
   const items = [
-    { label: 'Domain Alignment (25%)', score: match.domainScore || 0 },
-    { label: 'Skills Compatibility (25%)', score: match.skillScore || 0 },
-    { label: 'Experience (15%)', score: match.experienceScore || 0 },
-    { label: 'Research Interests (10%)', score: match.interestScore || 0 },
-    { label: 'Role Suitability (10%)', score: match.roleSuitabilityScore || 0 },
-    { label: 'Location Fit (5%)', score: match.locationScore || 0 },
-    { label: 'Availability Fit (5%)', score: match.availabilityScore || 0 },
-    { label: 'Verification (5%)', score: match.verificationScore || 0 },
+    { label: 'Domain alignment (25%)', score: match.domainScore },
+    { label: 'Skills compatibility (25%)', score: match.skillScore },
+    { label: 'Experience (15%)', score: match.experienceScore },
+    { label: 'Research interests (10%)', score: match.interestScore },
+    { label: 'Role suitability (10%)', score: match.roleSuitabilityScore },
+    { label: 'Location fit (5%)', score: match.locationScore },
+    { label: 'Availability fit (5%)', score: match.availabilityScore },
+    { label: 'Verification (5%)', score: match.verificationScore },
   ];
 
   return (
-    <div className="p-4 bg-gray-50/70 rounded-2xl border border-gray-100/80 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-[11px] text-gray-500 font-semibold">
+    <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-xs text-slate-600">
       {items.map((item, idx) => (
-        <div key={idx} className="flex justify-between items-center border-b border-gray-100/50 pb-1">
-          <span className="text-gray-400">{item.label}</span>
-          <span className="text-ug-teal font-extrabold">{item.score}/100</span>
+        <div key={idx} className="flex justify-between items-center gap-3 border-b border-slate-100 py-1">
+          <span>{item.label}</span>
+          <span className="shrink-0 font-medium text-slate-600">{matchScore(item.score) === null ? 'Not available' : `${matchScore(item.score)}/100`}</span>
         </div>
       ))}
     </div>
@@ -89,6 +56,8 @@ export const IndustryChallengesMatcher: React.FC<MatcherProps> = ({
   onCloseCreateChallenge
 }) => {
   const { showToast } = useToast();
+  const navigate = useNavigate();
+  const reducedMotion = useReducedMotion();
   const formRef = useRef<HTMLDivElement>(null);
   const generationCooldownRef = useRef<Record<string, number>>({});
   const [, setChallenges] = useState<IndustryChallenge[]>([]);
@@ -98,6 +67,12 @@ export const IndustryChallengesMatcher: React.FC<MatcherProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [showAllChallenges, setShowAllChallenges] = useState<boolean>(false);
   const [partnerActiveTab, setPartnerActiveTab] = useState<'researchers' | 'students'>('researchers');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('active');
+  const [loadError, setLoadError] = useState('');
+  const [proposalError, setProposalError] = useState('');
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const sequenceRef = useRef(0);
 
   // Expanded card state
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
@@ -131,11 +106,14 @@ export const IndustryChallengesMatcher: React.FC<MatcherProps> = ({
   const [proposalText, setProposalText] = useState('');
   const [isSubmittingProposal, setIsSubmittingProposal] = useState(false);
 
-  const fetchChallengeMatches = async () => {
-    if (!user?.id) return;
+  const fetchChallengeMatches = useCallback(async () => {
+    const sequence = ++sequenceRef.current;
+    if (!user?.id) { setLoading(false); return; }
     setLoading(true);
+    setLoadError('');
     try {
-      const loadedChallenges = await ChallengeService.getIndustryChallenges();
+      const loadedChallenges = await ChallengeService.getIndustryChallenges({ throwOnError: true });
+      if (sequence !== sequenceRef.current) return;
       setChallenges(loadedChallenges);
 
       if (user.role === 'Industry/Partner') {
@@ -159,22 +137,29 @@ export const IndustryChallengesMatcher: React.FC<MatcherProps> = ({
 
       const loadedMatches = await ChallengeService.getChallengeMatches(
         user.id,
-        user.role,
-        selectedChallengeId
+          user.role,
+        selectedChallengeId,
+        { throwOnError: true },
       );
+      if (sequence !== sequenceRef.current) return;
       setChallengeMatches(loadedMatches);
     } catch (err) {
+      if (sequence !== sequenceRef.current) return;
       console.error('Error loading challenge matches:', err);
+      setLoadError('Challenge matches could not be loaded. Please try again.');
     } finally {
-      setLoading(false);
+      if (sequence === sequenceRef.current) setLoading(false);
     }
-  };
+  }, [user?.id, user?.role, selectedChallengeId]);
 
   useEffect(() => {
-    fetchChallengeMatches();
-  }, [user?.id, selectedChallengeId]);
+    void fetchChallengeMatches();
+    return () => { sequenceRef.current += 1; };
+  }, [fetchChallengeMatches]);
 
   const handleUpdateStatus = async (matchId: string, newStatus: ChallengeMatch['status'], toastMsg: string) => {
+    if (updatingId) return;
+    setUpdatingId(matchId);
     try {
       const success = await ChallengeService.updateMatchStatus(matchId, newStatus);
       if (success) {
@@ -185,10 +170,11 @@ export const IndustryChallengesMatcher: React.FC<MatcherProps> = ({
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to update status.', 'error');
-    }
+    } finally { setUpdatingId(null); }
   };
 
   const handleOpenProposal = (match: ChallengeMatch) => {
+    setProposalError('');
     setSelectedMatch(match);
     const challengeTitle = match.challenge?.title || 'Industry Challenge';
     const partnerOrg = match.challenge?.partner_company || 'Ecosystem Partner';
@@ -214,8 +200,9 @@ ${user?.name}`);
   };
 
   const handleSubmitProposal = async () => {
-    if (!selectedMatch) return;
+    if (!selectedMatch || isSubmittingProposal || !proposalSubject.trim() || !proposalText.trim()) return;
     setIsSubmittingProposal(true);
+    setProposalError('');
     try {
       const matchScore = selectedMatch.totalScore || 0;
       const portfolioPath = user?.id ? `/researcher/${user.id}` : '';
@@ -248,6 +235,7 @@ ${proposalText}`;
       showToast('Proposal sent to the partner!', 'success');
       setIsProposalModalOpen(false);
     } catch (err: any) {
+      setProposalError(err.message || 'Proposal could not be sent. Your message has been kept.');
       showToast(err.message || 'Failed to submit proposal.', 'error');
     } finally {
       setIsSubmittingProposal(false);
@@ -305,78 +293,63 @@ ${proposalText}`;
 
   // Helper to open chat
   const handleOpenChat = (match: ChallengeMatch) => {
-    if (setLocalInitialThreadId && setActiveTab) {
-      // Set status to 'viewed' if currently 'recommended'
-      if (match.status === 'recommended') {
-        handleUpdateStatus(match.id, 'viewed', 'Contact initialized.');
-      }
-      setLocalInitialThreadId(match.candidate?.id || null);
-      setActiveTab('messages');
+    if (match.status === 'recommended') {
+      void handleUpdateStatus(match.id, 'viewed', 'Contact initialized.');
     }
+    navigate(messagesWorkspacePath({ recipientId: match.candidate?.id || match.candidateUserId }));
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-10 gap-3">
-        <Loader2 className="animate-spin text-ug-teal" size={30} />
-        <p className="text-[11px] font-medium text-gray-400 tracking-wide animate-pulse">Finding challenges for you...</p>
-      </div>
-    );
+    return <MatchLoading label="Finding challenge matches…" />;
   }
+  if (loadError) return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p>{loadError}</p><button type="button" onClick={() => void fetchChallengeMatches()} className="mt-2 min-h-11 font-semibold underline">Retry challenge matches</button></div>;
 
   const isCandidate = user?.role === 'Student' || user?.role === 'Researcher';
+  const filteredChallengeMatches = challengeMatches.filter(match => (isCandidate ? Boolean(match.challenge) : Boolean(match.candidate)) && (statusFilter === 'active' ? match.status !== 'dismissed' : match.status === statusFilter) &&
+    [match.challenge?.title, match.challenge?.category, match.challenge?.summary, match.challenge?.partner_company, match.candidate?.name, match.candidate?.department, match.recommendedRole, ...(match.matchReasons || [])].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  const matchingCandidates = filteredChallengeMatches.filter(match => match.candidate && match.candidateRole === (partnerActiveTab === 'researchers' ? 'researcher' : 'student'));
 
   return (
-    <div className="space-y-5 text-left font-sans text-sm">
+    <div className="min-w-0 space-y-4 text-left font-sans text-sm [overflow-wrap:anywhere] [&_button]:min-h-11 [&_input]:min-h-11 [&_select]:min-h-11 [&_input]:text-base [&_textarea]:text-base [&_select]:text-base sm:[&_input]:text-sm sm:[&_textarea]:text-sm sm:[&_select]:text-sm dark:[&_.text-ug-teal]:text-teal-300">
+      <MatchSearch query={search} onQuery={value => { setSearch(value); setShowAllChallenges(false); }} label={isCandidate ? 'Search challenge matches' : 'Search matched talent'}>
+        <label className="sr-only" htmlFor="match-status">Match status</label><select id="match-status" value={statusFilter} onChange={event => { setStatusFilter(event.target.value); setShowAllChallenges(false); }} className="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-600"><option value="active">All active matches</option>{isCandidate ? <><option value="saved">Saved</option><option value="invited">Invited</option><option value="interested">Proposal sent</option><option value="dismissed">Dismissed</option></> : <><option value="invited">Invited</option><option value="shortlisted">Shortlisted</option><option value="interested">Interested</option></>}</select>
+      </MatchSearch>
+      <p role="status" className="text-xs text-slate-500">{isCandidate ? filteredChallengeMatches.length : matchingCandidates.length} {isCandidate ? 'challenge' : 'talent'} matches</p>
       
       {/* ----------------- CANDIDATE VIEW (STUDENTS/RESEARCHERS) ----------------- */}
       {isCandidate && (
         <div className="space-y-4">
           {/* Challenge Matcher Explanation Banner */}
-          <div className="bg-gradient-to-r from-ug-navy to-ug-teal p-4 sm:p-5 rounded-2xl text-white shadow-md">
-            <div className="max-w-xl space-y-1.5">
-              <h2 className="text-base sm:text-lg font-semibold tracking-tight leading-tight">Recommended Challenges</h2>
-              <p className="text-[11px] sm:text-xs text-white/80 font-normal leading-relaxed">
-                Real-world challenges from industry partners, matched to your profile and skills.
-              </p>
-            </div>
-          </div>
+          <h2 className="text-lg font-semibold tracking-tight text-ug-navy">Recommended challenges</h2>
 
           {/* List of matched challenges */}
-          <div className="space-y-3">
-            {challengeMatches.length === 0 ? (
-              <div className="py-10 text-center bg-gray-50/50 rounded-2xl border-2 border-dashed border-gray-100 p-8">
-                <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm text-gray-300">
-                  <Rocket size={28} />
-                </div>
-                <h4 className="text-sm font-bold text-ug-navy mb-2">No challenge matches yet</h4>
-                <p className="text-[11px] font-medium text-gray-400 max-w-sm mx-auto leading-relaxed mb-4">
-                  Partners are posting new challenges. Complete your profile to get better matches.
-                </p>
-              </div>
+          <div className={`space-y-3 ${showAllChallenges ? 'max-h-[64rem] overflow-y-auto pr-1' : ''}`}>
+            {filteredChallengeMatches.length === 0 ? (
+              <MatchEmpty title={challengeMatches.length ? 'No challenges match these filters' : 'No challenge matches yet'} description={challengeMatches.length ? 'Try another search or match status.' : 'Keep your research interests and skills up to date to help partners find you.'} action={challengeMatches.length ? <button type="button" onClick={() => { setSearch(''); setStatusFilter('active'); }} className="min-h-11 px-4 text-sm font-semibold text-ug-teal">Clear filters</button> : <button type="button" onClick={() => navigate('/dashboard/profile')} className="min-h-11 rounded-xl bg-ug-navy px-4 py-2 text-sm font-semibold text-white">Refine profile</button>} />
             ) : (
               <>
-                {(showAllChallenges ? challengeMatches : challengeMatches.slice(0, 5)).map((match, i) => {
+                {(showAllChallenges ? filteredChallengeMatches : filteredChallengeMatches.slice(0, 4)).map((match) => {
                   const ch = match.challenge;
                   if (!ch) return null;
                   const isExpanded = expandedMatchId === match.id;
+                  const missingSkills = match.missingSkills ?? (ch.required_skills || []).filter(skill => !(match.matchedSkills || []).some(matched => matched.toLowerCase().trim() === skill.toLowerCase().trim()));
 
                   return (
                     <div 
                       key={match.id}
-                      className={`p-3.5 sm:p-4 border rounded-xl bg-white transition-all duration-300 shadow-sm ${
+                      className={`min-w-0 p-4 sm:p-5 border rounded-2xl bg-white transition-colors ${
                         match.status === 'invited' 
                           ? 'border-amber-300 bg-amber-50/10 shadow-amber-100/50' 
-                          : 'border-gray-100 hover:border-ug-teal/20 hover:shadow-md'
+                          : 'border-slate-200 hover:border-ug-teal'
                       }`}
                     >
-                      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                      <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-4">
                         
                         {/* Circular Score & Text details */}
                         <div className="flex items-start gap-3 flex-1 min-w-0">
-                          <CircularProgress score={match.totalScore} />
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
+                              <MatchScore value={match.totalScore} />
                               <span className="text-[11px] font-semibold text-ug-teal bg-ug-teal/5 px-2.5 py-1 rounded-full tracking-wide">
                                 {match.recommendedRole || 'Technical Contributor'}
                               </span>
@@ -394,39 +367,44 @@ ${proposalText}`;
                                 </span>
                               )}
                             </div>
-                            <h4 className="font-semibold text-ug-navy text-[13px] sm:text-sm tracking-tight leading-snug">{ch.title}</h4>
-                            <p className="text-[11px] font-medium text-gray-400 tracking-wide">Posted by: {ch.partner_company || 'Industry Partner'}</p>
-                            <p className="text-[11px] sm:text-xs text-gray-500 font-normal leading-relaxed line-clamp-2">"{ch.summary}"</p>
+                            <h3 className="pt-1 text-base font-semibold leading-snug text-ug-navy">{ch.title}</h3>
+                            <p className="text-xs text-slate-500">{ch.partner_company || 'Industry partner'}</p>
+                            <p className="line-clamp-2 text-sm leading-relaxed text-slate-600">{ch.summary}</p>
+                            {match.matchReasons?.[0] && <p className="pt-1 text-sm leading-relaxed text-slate-600"><span className="font-medium text-ug-navy">Why you match: </span>{match.matchReasons[0]}</p>}
                           </div>
                         </div>
 
                         {/* Interactive actions */}
-                        <div className="flex flex-col sm:flex-row lg:flex-col sm:items-center lg:items-end justify-between lg:justify-start gap-3 shrink-0 border-t lg:border-t-0 pt-3 lg:pt-0 border-gray-100">
+                        <div className="flex min-w-0 flex-col gap-3 border-t border-slate-100 pt-3 xl:w-72 xl:shrink-0 xl:border-t-0 xl:pt-0">
                           <div className="text-left lg:text-right">
                             <p className="text-[11px] font-semibold text-gray-400 tracking-wide leading-none mb-1">Collaboration Type</p>
                             <p className="text-xs font-bold text-ug-navy">{ch.collaboration_type}</p>
                           </div>
                           
-                          <div className="flex flex-wrap justify-end gap-2">
+                          <div className="flex w-full flex-wrap gap-2 lg:justify-end">
                             {match.status !== 'interested' ? (
                               <>
                                 <button
                                   onClick={() => handleOpenProposal(match)}
-                                    className="bg-ug-navy text-white hover:bg-ug-teal px-3.5 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition shadow-sm active:scale-95 shrink-0"
+                                  disabled={updatingId !== null}
+                                  className="flex-1 rounded-xl bg-ug-navy px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-ug-teal disabled:opacity-50 sm:flex-none"
                                 >
                                   Submit Proposal
                                 </button>
                                 {match.status !== 'saved' && (
                                   <button
                                     onClick={() => handleUpdateStatus(match.id, 'saved', 'Challenge saved to your matches.')}
-                                      className="bg-white border border-gray-200 text-ug-navy hover:text-ug-teal hover:border-ug-teal px-3 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition active:scale-95 shrink-0"
+                                    disabled={updatingId !== null}
+                                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-ug-navy hover:border-ug-teal disabled:opacity-50"
                                   >
                                     Save
                                   </button>
                                 )}
                                 <button
                                   onClick={() => handleUpdateStatus(match.id, 'dismissed', 'Match dismissed.')}
-                                  className="bg-white border border-transparent text-gray-400 hover:text-red-500 hover:border-red-100 px-2.5 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition active:scale-95 shrink-0"
+                                  disabled={updatingId !== null}
+                                  aria-label={`Dismiss ${ch.title}`}
+                                  className="flex min-w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-red-50 disabled:opacity-50"
                                   title="Dismiss Match"
                                 >
                                   <X size={12} />
@@ -446,7 +424,9 @@ ${proposalText}`;
                        <div className="mt-3 border-t border-gray-100/60 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <button
                           onClick={() => setExpandedMatchId(isExpanded ? null : match.id)}
-                          className="flex items-center gap-1.5 text-[11px] font-semibold text-ug-teal hover:text-ug-navy tracking-wide transition"
+                          aria-expanded={isExpanded}
+                          aria-controls={`challenge-details-${match.id}`}
+                          className="flex items-center gap-1.5 text-sm font-semibold text-ug-teal hover:text-ug-navy"
                         >
                           {isExpanded ? (
                             <>
@@ -459,7 +439,7 @@ ${proposalText}`;
                           )}
                         </button>
                         
-                         <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-400 font-semibold tracking-wide">
+                         <div className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-slate-500">
                           <div className="flex items-center gap-1">
                             <DollarSign size={11} className="text-ug-teal" /> Budget: <span className="text-ug-navy">{ch.budget_range || 'N/A'}</span>
                           </div>
@@ -467,7 +447,7 @@ ${proposalText}`;
                             <Calendar size={11} className="text-ug-teal" /> Deadline: <span className="text-ug-navy">{ch.deadline || 'N/A'}</span>
                           </div>
                           <div className="flex items-center gap-1">
-                            <MapPin size={11} className="text-ug-teal" /> Location: <span className="text-ug-navy">{ch.location || 'Ecowas'}</span>
+                            <MapPin size={11} className="text-ug-teal" /> Location: <span className="text-ug-navy">{ch.location || 'Not specified'}</span>
                           </div>
                         </div>
                       </div>
@@ -476,11 +456,15 @@ ${proposalText}`;
                       <AnimatePresence>
                         {isExpanded && (
                           <motion.div
+                            id={`challenge-details-${match.id}`}
+                            tabIndex={0}
+                            role="region"
+                            aria-label={`Match details for ${ch.title}`}
                             initial={{ height: 0, opacity: 0 }}
                             animate={{ height: 'auto', opacity: 1 }}
                             exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.25 }}
-                            className="overflow-hidden mt-4 space-y-4 border-t border-gray-50 pt-4"
+                            transition={{ duration: reducedMotion ? 0 : 0.25 }}
+                            className="max-h-[36rem] overflow-y-auto mt-4 space-y-4 border-t border-slate-100 pt-4"
                           >
                             {/* Skills alignment matrix */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -489,7 +473,7 @@ ${proposalText}`;
                                 <div className="flex flex-wrap gap-1.5">
                                   {match.matchedSkills && match.matchedSkills.length > 0 ? (
                                     match.matchedSkills.map((sk, idx) => (
-                                      <span key={idx} className="text-[11px] font-bold text-emerald-800 bg-emerald-50/50 px-2.5 py-1 rounded-xl border border-emerald-100/40 flex items-center gap-1 capitalize">
+                                      <span key={idx} className="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100 flex items-center gap-1 capitalize">
                                         <Check size={10} className="text-emerald-600 stroke-[3]" /> {sk}
                                       </span>
                                     ))
@@ -501,8 +485,8 @@ ${proposalText}`;
                               <div className="space-y-1.5">
                                 <span className="text-[11px] font-semibold text-gray-500 tracking-wide bg-gray-100 px-2 py-0.5 rounded-full">Outstanding Capabilities</span>
                                 <div className="flex flex-wrap gap-1.5">
-                                  {ch.required_skills && ch.required_skills.length > 0 ? (
-                                    ch.required_skills.filter(sk => !match.matchedSkills?.includes(sk.toLowerCase())).map((sk, idx) => (
+                                  {missingSkills.length > 0 ? (
+                                    missingSkills.map((sk, idx) => (
                                       <span key={idx} className="text-[11px] font-bold text-gray-500 bg-gray-50 px-2.5 py-1 rounded-xl border border-gray-100 flex items-center gap-1 capitalize">
                                         <Info size={10} className="text-gray-400" /> {sk}
                                       </span>
@@ -515,11 +499,11 @@ ${proposalText}`;
                             </div>
 
                             {/* Match reasoning lists */}
-                            <div className="p-4 bg-gray-50/50 rounded-2xl border border-gray-100 space-y-2">
+                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                               <h5 className="text-[11px] font-semibold text-ug-navy tracking-wide flex items-center gap-1">
                                 <Sparkles size={11} className="stroke-[2.5]" /> Why you match
                               </h5>
-                              <ul className="space-y-1.5 text-xs text-gray-600 font-medium">
+                              <ul className="space-y-1.5 text-sm text-slate-600">
                                 {match.matchReasons && match.matchReasons.map((reason, idx) => (
                                   <li key={idx} className="flex items-start gap-2">
                                     <span className="text-ug-teal mt-1 shrink-0">•</span>
@@ -536,7 +520,7 @@ ${proposalText}`;
                             </div>
 
                             {/* Challenge Full Description */}
-                            <div className="space-y-1.5 p-4 bg-gray-50/30 rounded-2xl border border-gray-100 text-xs text-gray-600 leading-relaxed font-sans">
+                            <div className="space-y-1.5 p-4 bg-slate-50 rounded-xl border border-slate-200 text-sm text-slate-600 leading-relaxed">
                               <span className="text-[11px] font-semibold text-ug-navy tracking-wide block mb-1">Full description</span>
                               <p className="whitespace-pre-line">{ch.description}</p>
                             </div>
@@ -549,12 +533,12 @@ ${proposalText}`;
                   );
                 })}
 
-                {challengeMatches.length > 5 && !showAllChallenges && (
+                {filteredChallengeMatches.length > 4 && (
                   <button
-                    onClick={() => setShowAllChallenges(true)}
+                    onClick={() => setShowAllChallenges(value => !value)}
                     className="w-full py-3.5 border-2 border-dashed border-gray-100 rounded-2xl text-[11px] font-semibold text-gray-400 tracking-wide hover:border-ug-teal hover:text-ug-teal transition-all"
                   >
-                    See {challengeMatches.length - 5} More Challenges
+                    {showAllChallenges ? 'Show fewer challenges' : `View all ${filteredChallengeMatches.length} challenges`}
                   </button>
                 )}
               </>
@@ -566,13 +550,14 @@ ${proposalText}`;
       {/* ----------------- PARTNER / INDUSTRY VIEW (CHALLENGE TALENT FINDER) ----------------- */}
       {!isCandidate && (
         <div className="space-y-4">
-          <div className="bg-gradient-to-r from-ug-navy to-ug-teal p-4 sm:p-5 rounded-2xl text-white shadow-md">
-            <div className="max-w-md space-y-2">
-              <h2 className="text-base sm:text-lg font-semibold tracking-tight leading-tight">Challenge Talent Finder</h2>
-              <p className="text-[11px] sm:text-xs text-white/80 font-normal leading-relaxed">
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="max-w-md space-y-1">
+              <h2 className="text-lg font-semibold tracking-tight text-ug-navy">Challenge talent finder</h2>
+              <p className="text-sm text-slate-500 leading-relaxed">
                 Discover academic talent matched to your active challenges.
               </p>
             </div>
+            <button type="button" onClick={() => { if (isCreateChallengeOpen) onCloseCreateChallenge?.(); setIsCreateChallengeOpen(value => !value); }} aria-expanded={isCreateChallengeOpen} className="min-h-11 shrink-0 rounded-xl bg-ug-navy px-4 py-2 text-sm font-semibold text-white hover:bg-ug-teal">{isCreateChallengeOpen ? 'Close challenge form' : 'Post a challenge'}</button>
           </div>
 
           {/* Expandable Challenge Creator Form */}
@@ -612,6 +597,7 @@ ${proposalText}`;
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Challenge Title</label>
                       <input
+                        aria-label="Challenge title"
                         type="text"
                         placeholder="e.g. Rapid Biosensor for Malaria Antigen Detection"
                         value={newChallengeTitle}
@@ -623,6 +609,7 @@ ${proposalText}`;
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Challenge Category</label>
                       <select
+                        aria-label="Challenge category"
                         value={newChallengeCat}
                         onChange={(e) => setNewChallengeCat(e.target.value)}
                         className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs font-bold text-ug-navy focus:outline-none focus:border-ug-teal"
@@ -638,6 +625,7 @@ ${proposalText}`;
                   <div className="space-y-1.5">
                     <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Brief Summary</label>
                     <input
+                      aria-label="Brief summary"
                       type="text"
                       placeholder="A short one-sentence overview explaining the key requirement."
                       value={newChallengeSummary}
@@ -649,6 +637,7 @@ ${proposalText}`;
                   <div className="space-y-1.5">
                     <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Scope & Challenge Description</label>
                     <textarea
+                      aria-label="Scope and challenge description"
                       rows={4}
                       placeholder="Provide full technical parameters, testing milestones, laboratory constraints, and commercial alignment requirements."
                       value={newChallengeDesc}
@@ -662,6 +651,7 @@ ${proposalText}`;
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Required Skills (Comma-separated)</label>
                       <input
+                        aria-label="Required skills"
                         type="text"
                         placeholder="e.g. Assay design, PCR, diagnostics, microfluidics"
                         value={newChallengeSkills}
@@ -672,6 +662,7 @@ ${proposalText}`;
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Collaboration Type</label>
                       <select
+                        aria-label="Collaboration type"
                         value={newChallengeCollab}
                         onChange={(e) => setNewChallengeCollab(e.target.value)}
                         className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs font-bold text-ug-navy focus:outline-none focus:border-ug-teal"
@@ -688,6 +679,7 @@ ${proposalText}`;
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Funding / Budget Range</label>
                       <input
+                        aria-label="Funding or budget range"
                         type="text"
                         placeholder="e.g. GH₵ 30,000 - 60,000"
                         value={newChallengeBudget}
@@ -698,6 +690,7 @@ ${proposalText}`;
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Submission Deadline</label>
                       <input
+                        aria-label="Submission deadline"
                         type="date"
                         value={newChallengeDeadline}
                         onChange={(e) => setNewChallengeDeadline(e.target.value)}
@@ -707,6 +700,7 @@ ${proposalText}`;
                     <div className="space-y-1.5">
                       <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Regulatory Market Fit / Location</label>
                       <input
+                        aria-label="Location"
                         type="text"
                         placeholder="e.g. Accra, Ghana"
                         value={newChallengeLocation}
@@ -744,10 +738,11 @@ ${proposalText}`;
           {/* Challenge Selector */}
           <div className="p-4 bg-white border border-gray-100 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1 flex-1">
-              <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Select Challenge to Filter Candidates</label>
+              <label htmlFor="talent-challenge" className="block text-sm font-medium text-ug-navy">Challenge</label>
               <select
+                id="talent-challenge"
                 value={selectedChallengeId}
-                onChange={(e) => setSelectedChallengeId(e.target.value)}
+                onChange={(e) => { setSelectedChallengeId(e.target.value); setShowAllChallenges(false); }}
                 className="w-full max-w-md bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs font-bold text-ug-navy focus:outline-none focus:border-ug-teal"
               >
                 {partnerChallenges.length === 0 ? (
@@ -768,6 +763,7 @@ ${proposalText}`;
             <div className="flex flex-wrap gap-2 shrink-0">
               <button
                 onClick={() => setPartnerActiveTab('researchers')}
+                aria-pressed={partnerActiveTab === 'researchers'}
                 className={`px-4 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition-all ${
                   partnerActiveTab === 'researchers'
                     ? 'bg-ug-navy text-white shadow-md'
@@ -778,6 +774,7 @@ ${proposalText}`;
               </button>
               <button
                 onClick={() => setPartnerActiveTab('students')}
+                aria-pressed={partnerActiveTab === 'students'}
                 className={`px-4 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition-all ${
                   partnerActiveTab === 'students'
                     ? 'bg-ug-navy text-white shadow-md'
@@ -790,7 +787,7 @@ ${proposalText}`;
           </div>
 
           {/* Matches lists */}
-          <div className="space-y-3">
+          <div className={`space-y-3 ${showAllChallenges ? 'max-h-[64rem] overflow-y-auto pr-1' : ''}`}>
             {partnerChallenges.length === 0 ? (
               <div className="py-10 text-center bg-gray-50 rounded-2xl border-2 border-dashed border-gray-100 p-8">
                 <Users size={32} className="text-gray-300 mx-auto mb-3" />
@@ -808,16 +805,11 @@ ${proposalText}`;
             ) : (
               <>
                 {(() => {
-                  const filteredMatches = challengeMatches.filter(m => {
-                    const candRole = m.candidateRole;
-                    if (partnerActiveTab === 'researchers' && candRole !== 'researcher') return false;
-                    if (partnerActiveTab === 'students' && candRole !== 'student') return false;
-                    return true;
-                  });
+                  const filteredMatches = matchingCandidates;
 
                   if (filteredMatches.length === 0) {
                     return (
-                      <div className="py-10 text-center bg-gray-50/50 rounded-2xl border border-gray-100 p-6">
+                      <div className="py-10 text-center bg-slate-50 rounded-2xl border border-slate-200 p-6">
                         <AlertCircle size={24} className="text-gray-300 mx-auto mb-2" />
                         <h4 className="text-xs font-bold text-ug-navy">No {partnerActiveTab === 'researchers' ? 'Researchers' : 'Students'} mapped for this challenge.</h4>
                         <p className="text-[11px] font-medium text-gray-400 mt-1">Try broadening the required skills or category parameters.</p>
@@ -825,7 +817,7 @@ ${proposalText}`;
                     );
                   }
 
-                  return filteredMatches.map(match => {
+                  return filteredMatches.slice(0, showAllChallenges ? filteredMatches.length : 4).map(match => {
                     const cand = match.candidate;
                     if (!cand) return null;
                     const isExpanded = expandedMatchId === match.id;
@@ -833,7 +825,7 @@ ${proposalText}`;
                     return (
                       <div 
                         key={match.id}
-                         className="p-3.5 sm:p-4 bg-white border border-gray-100 rounded-xl hover:border-ug-teal/20 hover:shadow-md transition-all duration-300 space-y-3"
+                         className="min-w-0 p-4 sm:p-5 bg-white border border-slate-200 rounded-2xl hover:border-ug-teal transition-colors space-y-3"
                       >
                          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                           
@@ -841,27 +833,25 @@ ${proposalText}`;
                           <div className="flex items-center gap-3 flex-1 min-w-0">
                             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg shadow-sm border border-gray-100 overflow-hidden bg-ug-navy shrink-0 relative">
                               {cand.avatar_url ? (
-                                <img src={cand.avatar_url} referrerPolicy="no-referrer" className="w-full h-full object-cover" alt="" />
+                                <ImageWithFallback src={cand.avatar_url} className="w-full h-full object-cover" alt="" />
                               ) : (
                                 <UserIcon className="w-full h-full p-3.5 text-white/20" />
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] font-semibold text-ug-teal bg-ug-teal/5 px-2 py-0.5 rounded-full tracking-wide">
-                                  Score: {match.totalScore}%
-                                </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <MatchScore value={match.totalScore} />
                                 <span className="text-[11px] font-semibold text-gray-400 tracking-wide">
                                   {match.recommendedRole || 'Technical Assistant'}
                                 </span>
                               </div>
-                              <h4 className="font-semibold text-ug-navy text-[13px] sm:text-sm tracking-tight truncate">{cand.name}</h4>
+                              <h3 className="mt-1 break-words text-base font-semibold text-ug-navy">{cand.name}</h3>
                               <p className="text-[11px] text-gray-400 font-medium tracking-wide">{cand.department || 'Biomedical Directorate'}</p>
                             </div>
                           </div>
 
                           {/* Dynamic actions for partner */}
-                          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 self-end sm:self-auto">
+                          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:max-w-md sm:justify-end">
                             
                             {match.status === 'invited' ? (
                               <div className="flex items-center gap-1 px-3 py-2 bg-amber-50 text-amber-700 border border-amber-100 rounded-xl text-[11px] font-semibold tracking-wide">
@@ -870,6 +860,7 @@ ${proposalText}`;
                             ) : (
                               <button
                                 onClick={() => handleUpdateStatus(match.id, 'invited', 'Candidate invited to apply for challenge.')}
+                                disabled={updatingId !== null}
                                 className="bg-ug-navy text-white hover:bg-ug-teal px-3.5 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition"
                               >
                                 Invite To Apply
@@ -883,6 +874,7 @@ ${proposalText}`;
                             ) : (
                               <button
                                 onClick={() => handleUpdateStatus(match.id, 'shortlisted', 'Candidate added to shortlist.')}
+                                disabled={updatingId !== null}
                                 className="bg-white border border-gray-200 text-ug-navy hover:text-ug-teal hover:border-ug-teal px-3 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition"
                               >
                                 Shortlist
@@ -891,6 +883,7 @@ ${proposalText}`;
 
                             <button
                               onClick={() => handleOpenChat(match)}
+                              disabled={updatingId !== null}
                               className="bg-white border border-gray-200 text-ug-navy hover:text-ug-teal hover:border-ug-teal px-3 py-2 rounded-lg text-[11px] font-semibold tracking-wide transition flex items-center gap-1"
                             >
                               <MessageSquare size={12} /> Chat
@@ -904,7 +897,9 @@ ${proposalText}`;
                         <div className="border-t border-gray-50 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <button
                             onClick={() => setExpandedMatchId(isExpanded ? null : match.id)}
-                            className="flex items-center gap-1 text-[11px] font-semibold text-ug-teal hover:text-ug-navy tracking-wide transition"
+                            aria-expanded={isExpanded}
+                            aria-controls={`talent-details-${match.id}`}
+                            className="flex items-center gap-1 text-sm font-semibold text-ug-teal hover:text-ug-navy"
                           >
                             {isExpanded ? <><ChevronUp size={12} /> Hide breakdown</> : <><ChevronDown size={12} /> View breakdown</>}
                           </button>
@@ -921,14 +916,19 @@ ${proposalText}`;
                         <AnimatePresence>
                           {isExpanded && (
                             <motion.div
+                              id={`talent-details-${match.id}`}
+                              tabIndex={0}
+                              role="region"
+                              aria-label={`Match details for ${cand.name}`}
+                              transition={{ duration: reducedMotion ? 0 : 0.25 }}
                               initial={{ height: 0, opacity: 0 }}
                               animate={{ height: 'auto', opacity: 1 }}
                               exit={{ height: 0, opacity: 0 }}
-                              className="overflow-hidden space-y-4 pt-3 border-t border-gray-50"
+                              className="max-h-[36rem] overflow-y-auto space-y-4 pt-3 border-t border-slate-100"
                             >
-                              <div className="p-4 bg-gray-50/40 rounded-2xl border border-gray-100 text-xs text-gray-600 space-y-1 italic">
+                              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-sm text-slate-600 space-y-1">
                                 <span className="text-[11px] font-semibold text-ug-navy tracking-wide block mb-1">Academic Profile Highlight</span>
-                                <p>"{cand.bio || 'Dynamic academic profile with matching molecular capabilities.'}"</p>
+                                <p>{cand.bio || 'No profile summary provided.'}</p>
                               </div>
 
                               <div className="space-y-2">
@@ -937,8 +937,8 @@ ${proposalText}`;
                               </div>
 
                               {/* Reasoning */}
-                              <div className="p-4 bg-emerald-50/10 rounded-2xl border border-emerald-100/50 text-xs text-emerald-900 space-y-1.5">
-                                <span className="text-[11px] font-semibold text-emerald-800 tracking-wide block mb-1">Why they match</span>
+                              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-sm text-slate-600 space-y-1.5">
+                                <span className="text-sm font-semibold text-ug-navy block mb-1">Why they match</span>
                                 <ul className="space-y-1 list-disc list-inside">
                                   {match.matchReasons?.map((r, idx) => (
                                     <li key={idx}>{r}</li>
@@ -953,78 +953,14 @@ ${proposalText}`;
                     );
                   });
                 })()}
+                {matchingCandidates.length > 4 && <button type="button" onClick={() => setShowAllChallenges(value => !value)} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-ug-teal">{showAllChallenges ? 'Show fewer candidates' : `View all ${matchingCandidates.length} candidates`}</button>}
               </>
             )}
           </div>
         </div>
       )}
 
-      {/* --- PROPOSAL MODAL --- */}
-      <AnimatePresence>
-        {isProposalModalOpen && selectedMatch && (
-          <div className="fixed inset-0 bg-ug-navy/60 backdrop-blur-md z-[9999] flex items-center justify-center p-4 overflow-y-auto">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-2xl bg-white rounded-2xl border border-gray-100 shadow-xl overflow-hidden flex flex-col p-4 sm:p-5 md:p-6 space-y-5"
-            >
-              <div className="flex items-start justify-between border-b border-gray-100 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-ug-teal/10 rounded-xl text-ug-teal">
-                    <SendIcon size={18} />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-ug-navy text-sm tracking-tight">Submit Proposal</h3>
-                    <p className="text-[11px] text-gray-400 font-medium">Review and edit before sending</p>
-                  </div>
-                </div>
-                <button onClick={() => setIsProposalModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-full text-gray-400">
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="text-left space-y-1.5">
-                <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Subject</label>
-                <input
-                  type="text"
-                  value={proposalSubject}
-                  onChange={(e) => setProposalSubject(e.target.value)}
-                  className="w-full bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 text-xs font-bold text-ug-navy focus:outline-none"
-                />
-              </div>
-
-              <div className="text-left space-y-1.5">
-                <label className="block text-[11px] font-semibold text-ug-navy tracking-wide">Message</label>
-                <textarea
-                  rows={8}
-                  value={proposalText}
-                  onChange={(e) => setProposalText(e.target.value)}
-                  className="w-full bg-gray-50 border border-gray-100 rounded-xl p-4 text-xs font-normal text-gray-700 leading-relaxed font-sans focus:outline-none resize-none"
-                />
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-3 border-t border-gray-100 pt-4">
-                <button
-                  onClick={() => setIsProposalModalOpen(false)}
-                  className="w-full sm:w-auto px-5 py-2.5 bg-white border border-gray-200 rounded-lg text-[11px] font-semibold tracking-wide"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSubmitProposal}
-                  disabled={isSubmittingProposal}
-                  className="w-full sm:w-auto px-6 py-2.5 bg-ug-navy text-white rounded-lg text-[11px] font-semibold tracking-wide hover:bg-ug-teal transition flex items-center justify-center gap-2"
-                >
-                  {isSubmittingProposal ? <Loader2 className="animate-spin" size={12} /> : null}
-                  Send Proposal
-                </button>
-              </div>
-
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {isProposalModalOpen && selectedMatch && <ProposalDialog title="Submit challenge proposal" recipient={selectedMatch.challenge?.partner_company || 'Industry partner'} subject={proposalSubject} message={proposalText} onSubject={setProposalSubject} onMessage={setProposalText} onSubmit={() => void handleSubmitProposal()} onClose={() => setIsProposalModalOpen(false)} pending={isSubmittingProposal} error={proposalError} />}
 
     </div>
   );

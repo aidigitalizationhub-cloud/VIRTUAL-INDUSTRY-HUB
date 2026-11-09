@@ -14,6 +14,23 @@ The platform supports three outcomes:
 
 Publication and IP decisions are always made by authorized human reviewers.
 
+## Researcher workspace presentation
+
+The `/dashboard/disclosures` view uses existing disclosure APIs and statuses. The UI separates the researcher's next action from the full evidence record:
+
+- Search by project title, department, research area, status label, or disclosure reference.
+- Filter All disclosures, Needs attention, Drafts, In review, or Decisions. An open document request counts as needing attention even when the case is in a review stage; these filters can overlap.
+- Sort by last update and show six records per page. Pagination is client-side over the records already loaded.
+- Expand one case to see its next step, open document requests, upload control, reviewer feedback, and reply composer.
+- Continue drafts and revise returned submissions using the existing IP questions route.
+- Expand project summary, saved answers, evidence files/links, AI advisory findings, or review history as needed. Long section contents have bounded scroll areas.
+- Uploads use the existing storage and disclosure-file endpoints. After a successful upload the workspace refreshes in place so the server's request status is reflected.
+- Only files marked clean can be opened through the existing signed-URL endpoint. Pending and rejected files remain labelled and disabled.
+
+Implementation is split between `ResearcherDisclosureList.tsx`, `DisclosureCaseDetail.tsx`, and client-only presentation helpers in `lib/disclosurePresentation.ts`. `ResearcherDisclosureWorkspace.tsx` continues to load records and hosts the administrative view. Case-detail requests are limited to four in flight, stale responses are ignored, and partial-load failures are identified with a retry action.
+
+The layout is single-column on phones, uses wrapping titles and filter buttons, and keeps primary controls at least 44px tall. Native expandable sections support keyboard interaction. Browser tests cover search, filters, pagination, drafts and revisions, upload refresh, loading failures, partial recovery, narrow layouts, and light/dark accessibility.
+
 ## Participants
 
 ### Researcher

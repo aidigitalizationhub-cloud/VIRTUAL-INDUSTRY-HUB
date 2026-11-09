@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type EffectiveTheme = 'light' | 'dark';
-
 export interface UseSystemThemeReturn {
   effectiveTheme: EffectiveTheme;
   themeMode: ThemeMode;
@@ -11,99 +10,49 @@ export interface UseSystemThemeReturn {
 }
 
 const STORAGE_KEY = 'ug_vih_theme_preference';
+const CHANGE_EVENT = 'ug-theme-change';
+let memoryMode: ThemeMode = 'system';
 
-export const useSystemTheme = (): UseSystemThemeReturn => {
-  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
-      if (saved && (saved === 'light' || saved === 'dark' || saved === 'system')) {
-        return saved;
-      }
-    }
-    return 'system';
-  });
+const getMode = (): ThemeMode => {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : memoryMode;
+  } catch { return memoryMode; }
+};
 
-  const getSystemTheme = (): EffectiveTheme => {
-    if (typeof window !== 'undefined' && window.matchMedia) {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    return 'light';
-  };
+const getSnapshot = (): string => {
+  if (typeof window === 'undefined') return 'system:light';
+  const mode = getMode();
+  const effective = mode === 'system' ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : mode;
+  return `${mode}:${effective}`;
+};
 
-  const [effectiveTheme, setEffectiveTheme] = useState<EffectiveTheme>(() => {
-    if (themeMode === 'system') {
-      return getSystemTheme();
-    }
-    return themeMode;
-  });
-
-  const applyThemeToDOM = (theme: EffectiveTheme) => {
-    const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-      root.style.colorScheme = 'dark';
-    } else {
-      root.classList.remove('dark');
-      root.style.colorScheme = 'light';
-    }
-  };
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    let targetTheme: EffectiveTheme = 'light';
-    if (themeMode === 'system') {
-      targetTheme = getSystemTheme();
-    } else {
-      targetTheme = themeMode;
-    }
-
-    setEffectiveTheme(targetTheme);
-    applyThemeToDOM(targetTheme);
-
-    // If system mode, listen for OS updates
-    if (themeMode === 'system' && window.matchMedia) {
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      const handleChange = (e: MediaQueryListEvent) => {
-        const newTheme: EffectiveTheme = e.matches ? 'dark' : 'light';
-        setEffectiveTheme(newTheme);
-        applyThemeToDOM(newTheme);
-      };
-
-      if (mediaQuery.addEventListener) {
-        mediaQuery.addEventListener('change', handleChange);
-      } else {
-        mediaQuery.addListener(handleChange);
-      }
-
-      return () => {
-        if (mediaQuery.removeEventListener) {
-          mediaQuery.removeEventListener('change', handleChange);
-        } else {
-          mediaQuery.removeListener(handleChange);
-        }
-      };
-    }
-  }, [themeMode]);
-
-  const setThemeMode = useCallback((mode: ThemeMode) => {
-    setThemeModeState(mode);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, mode);
-    }
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    // If current effective is light, switch to dark, and vice versa
-    const nextTheme: ThemeMode = effectiveTheme === 'dark' ? 'light' : 'dark';
-    setThemeMode(nextTheme);
-  }, [effectiveTheme, setThemeMode]);
-
-  return {
-    effectiveTheme,
-    themeMode,
-    setThemeMode,
-    toggleTheme,
+const subscribe = (notify: () => void) => {
+  const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+  const storage = (event: StorageEvent) => { if (!event.key || event.key === STORAGE_KEY) notify(); };
+  window.addEventListener(CHANGE_EVENT, notify);
+  window.addEventListener('storage', storage);
+  media?.addEventListener('change', notify);
+  return () => {
+    window.removeEventListener(CHANGE_EVENT, notify);
+    window.removeEventListener('storage', storage);
+    media?.removeEventListener('change', notify);
   };
 };
 
+/** One external preference store keeps desktop/mobile switches and the shell synchronized. */
+export const useSystemTheme = (): UseSystemThemeReturn => {
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => 'system:light');
+  const [themeMode, effectiveTheme] = snapshot.split(':') as [ThemeMode, EffectiveTheme];
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', effectiveTheme === 'dark');
+    document.documentElement.style.colorScheme = effectiveTheme;
+  }, [effectiveTheme]);
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    memoryMode = mode;
+    try { window.localStorage.setItem(STORAGE_KEY, mode); } catch { /* Keep the preference in memory if storage is blocked. */ }
+    window.dispatchEvent(new Event(CHANGE_EVENT));
+  }, []);
+  const toggleTheme = useCallback(() => setThemeMode(effectiveTheme === 'dark' ? 'light' : 'dark'), [effectiveTheme, setThemeMode]);
+  return { effectiveTheme, themeMode, setThemeMode, toggleTheme };
+};

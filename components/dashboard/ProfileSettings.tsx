@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { FileText, Download, ChevronRight, Lock, Check, Loader2, User as UserIcon, Link as LinkIcon, Camera, AlertTriangle, Trash2, Target, Sparkles } from 'lucide-react';
 import type { User } from '../../types';
 import { UserRole } from '../../types';
@@ -7,6 +8,7 @@ import { authClient } from '../../lib/auth-client';
 import { safeExternalUrl } from '../../lib/urlSafety';
 import { StorageService } from '../../services/storageService';
 import ImageWithFallback from '../ImageWithFallback';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 export const ProfileSettings: React.FC<{ 
   user: User | null; 
@@ -46,6 +48,10 @@ export const ProfileSettings: React.FC<{
   const [deleteReasonDetails, setDeleteReasonDetails] = useState('');
   const [deleteConfirmedCheck, setDeleteConfirmedCheck] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const editDialogRef = useRef<HTMLDivElement>(null);
+  const deleteDialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(isEditModalOpen, editDialogRef, () => setIsEditModalOpen(false));
+  useDialogFocus(isDeleteModalOpen, deleteDialogRef, () => { if (!deletingAccount) setIsDeleteModalOpen(false); });
 
   useEffect(() => {
     if (user) {
@@ -251,14 +257,14 @@ export const ProfileSettings: React.FC<{
   };
 
   return (
-    <div className="animate-fade-in space-y-5 pb-8">
+    <div className="min-w-0 animate-fade-in space-y-4 pb-2 [overflow-wrap:anywhere] [&_input]:text-base [&_textarea]:text-base [&_select]:text-base sm:[&_input]:text-sm sm:[&_textarea]:text-sm sm:[&_select]:text-sm dark:[&_.text-ug-teal]:text-teal-300">
       {/* Identity Card */}
-       <div className="relative overflow-hidden rounded-[1.5rem] border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-5 shadow-sm md:p-6 dark:from-slate-900 dark:to-slate-950">
+       <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-ug-teal/10 blur-3xl" />
-         <div className="relative flex flex-col items-center gap-5 sm:flex-row md:gap-6">
-        <div>
-          <div 
-            className="relative h-24 w-24 cursor-pointer overflow-hidden rounded-2xl border-4 border-white bg-gray-50 shadow-lg group/avatar md:h-32 md:w-32 dark:border-slate-700"
+         <div className="relative flex items-start gap-3 sm:gap-4">
+        <div className="shrink-0">
+          <button type="button" aria-label="Edit profile photo"
+            className="relative h-14 w-14 cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-gray-50 group/avatar sm:h-16 sm:w-16"
             onClick={openEditModal}
           >
             {avatarPreview ? (
@@ -270,26 +276,26 @@ export const ProfileSettings: React.FC<{
               <Camera size={14} className="mb-0.5" />
               Change
             </div>
-          </div>
+          </button>
         </div>
         
-         <div className="flex-1 space-y-3 text-center sm:text-left">
+         <div className="min-w-0 flex-1 space-y-2">
           <div className="space-y-0.5">
-            <h3 className="text-2xl font-bold tracking-tight text-ug-navy md:text-3xl">{name || 'New Member'}</h3>
-            <div className="flex flex-wrap justify-center sm:justify-start gap-2.5 items-center">
-              <span className="text-[11px] font-semibold text-ug-teal tracking-[0.2em]">Official Researcher Profile</span>
-              <span className="w-1 h-1 bg-gray-200 rounded-full"></span>
-              <span className="text-[11px] font-semibold text-gray-400 tracking-wide">{user?.email}</span>
+            <h3 className="text-lg font-bold tracking-tight text-ug-navy sm:text-xl">{name || 'New Member'}</h3>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-xs font-medium text-slate-600">{user?.role || 'Researcher'}</span>
+              <span className="h-1 w-1 rounded-full bg-slate-300" aria-hidden="true"></span>
+              <span className="text-xs text-slate-500">{user?.email}</span>
             </div>
           </div>
           <p className="text-xs text-gray-500 font-medium max-w-2xl leading-relaxed">
-            Update your profile details and personal links to ensure the intelligence engine can match you with the right projects and partners.
+            Keep your details and links up to date for better research matches.
           </p>
-          <div className="flex flex-wrap justify-center sm:justify-start gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button 
               type="button" 
               onClick={openEditModal} 
-              className="px-5 py-2.5 bg-ug-navy text-white hover:bg-ug-teal transition rounded-xl text-[11px] font-semibold tracking-wide shadow-md flex items-center gap-1.5"
+              className="min-h-11 px-3 py-2 bg-ug-navy text-white hover:bg-ug-teal transition-colors rounded-lg text-xs font-semibold flex items-center gap-1.5"
             >
               <UserIcon size={12} /> Edit Profile
             </button>
@@ -297,58 +303,60 @@ export const ProfileSettings: React.FC<{
               <button 
                 type="button" 
                 onClick={onRetakeOnboarding} 
-                className="px-5 py-2.5 bg-ug-teal/10 hover:bg-ug-teal hover:text-white text-ug-teal transition rounded-xl text-[11px] font-semibold tracking-wide border border-ug-teal/20 flex items-center gap-1.5"
+                className="min-h-11 px-3 py-2 bg-slate-50 hover:bg-ug-navy hover:text-white text-slate-600 transition-colors rounded-lg text-xs font-semibold border border-slate-200 flex items-center gap-1.5"
               >
                 <Sparkles size={12} /> Refine AI Matching
               </button>
             )}
-            <div className="flex items-center justify-center rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-[11px] font-semibold tracking-wide text-gray-400 dark:border-slate-700 dark:bg-slate-900">Verified Hub</div>
+            <span className="text-xs text-slate-500">Verified Hub</span>
           </div>
         </div>
         </div>
       </div>
 
-       <form onSubmit={handleSave} className="grid grid-cols-1 gap-5 lg:grid-cols-12 md:gap-6">
-         <div className="space-y-5 lg:col-span-8 md:space-y-6">
-           <div className="space-y-5 rounded-[1.5rem] border border-gray-100 bg-white p-5 shadow-sm md:space-y-6 md:p-6">
+       <form onSubmit={handleSave} className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12">
+         <div className="min-w-0 space-y-4 xl:col-span-9">
+           <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
             {/* Biography Section */}
-             <div className="space-y-4">
-               <div className="flex items-center gap-3 border-b border-gray-100 pb-4">
-                <div className="w-10 h-10 bg-ug-teal/10 text-ug-teal rounded-xl flex items-center justify-center shrink-0"><FileText size={18} /></div>
+             <div className="space-y-3">
+               <div className="flex items-center gap-2.5 border-b border-gray-100 pb-3">
+                <div className="w-8 h-8 bg-slate-50 text-ug-teal rounded-lg flex items-center justify-center shrink-0"><FileText size={16} /></div>
                 <div>
-                  <h4 className="text-lg font-bold text-ug-navy tracking-tight ">My Information</h4>
-                  <p className="text-[11px] font-semibold text-gray-400 tracking-[0.2em] mt-0.5">Professional Narrative</p>
+                  <h4 className="text-base font-semibold text-ug-navy">My Information</h4>
                 </div>
               </div>
               
-               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                 <div className="space-y-2">
-                  <label className="text-[11px] font-semibold text-gray-500 tracking-wide ml-1">Full Name / Display Name</label>
+                  <label htmlFor="profile-display-name" className="text-xs font-medium text-slate-600">Full Name / Display Name</label>
                   <input 
+                    id="profile-display-name"
                     type="text" 
                     value={name} 
                     onChange={e => setName(e.target.value)} 
-                    className="w-full bg-gray-50/50 border border-gray-200 rounded-xl p-4 font-bold text-ug-navy focus:bg-white focus:border-ug-teal focus:ring-4 focus:ring-ug-teal/5 outline-none transition-all shadow-inner text-xs" 
+                    className="min-h-11 w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2.5 font-medium text-ug-navy focus:bg-white focus:border-ug-teal outline-none text-sm"
                     placeholder="Your display name..."
                     required
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[11px] font-semibold text-gray-500 tracking-wide ml-1">Email Address</label>
+                  <label htmlFor="profile-email" className="text-xs font-medium text-slate-600">Email Address</label>
                   <input 
+                    id="profile-email"
                     type="email" 
                     value={user?.email || ''} 
                     disabled 
-                    className="w-full bg-gray-100 border border-gray-200 rounded-xl p-4 font-bold text-gray-400 outline-none cursor-not-allowed text-xs shadow-inner" 
+                    className="min-h-11 w-full bg-gray-100 border border-gray-200 rounded-lg px-3 py-2.5 text-slate-500 cursor-not-allowed text-sm"
                   />
                 </div>
-                <div className="space-y-2 sm:col-span-2">
-                  <label className="text-[11px] font-semibold text-gray-500 tracking-wide ml-1">Verified Portal Role</label>
+                <div className="space-y-2 sm:col-span-2 2xl:col-span-1">
+                  <label htmlFor="profile-role" className="text-xs font-medium text-slate-600">Verified Portal Role</label>
                   <input 
+                    id="profile-role"
                     type="text" 
                     value={user?.role || 'Researcher'} 
                     disabled 
-                    className="w-full bg-gray-100 border border-gray-200 rounded-xl p-4 font-bold text-gray-400 outline-none cursor-not-allowed text-xs shadow-inner  " 
+                    className="min-h-11 w-full bg-gray-100 border border-gray-200 rounded-lg px-3 py-2.5 text-slate-500 cursor-not-allowed text-sm"
                   />
                 </div>
               </div>
@@ -386,7 +394,8 @@ export const ProfileSettings: React.FC<{
 
                 <div className="flex gap-2">
                   <input 
-                    type="text" 
+                    aria-label="Add focus tag"
+                    type="text"
                     placeholder="Input other custom dynamic tag..."
                     value={newTag}
                     onChange={e => setNewTag(e.target.value)}
@@ -418,16 +427,16 @@ export const ProfileSettings: React.FC<{
             )}
 
             {/* Portfolio Links */}
-             <div className="space-y-4">
-               <div className="flex items-center gap-3 border-b border-gray-100 pb-4">
-                <div className="w-10 h-10 bg-ug-navy text-white rounded-xl flex items-center justify-center shadow-md shrink-0"><LinkIcon size={18} /></div>
+             <div className="space-y-3">
+               <div className="flex items-center gap-2.5 border-b border-gray-100 pb-3">
+                <div className="w-8 h-8 bg-slate-50 text-ug-navy rounded-lg flex items-center justify-center shrink-0"><LinkIcon size={16} /></div>
                 <div>
-                  <h4 className="text-lg font-bold text-ug-navy tracking-tight ">Portfolio Slots</h4>
-                  <p className="text-[11px] font-semibold text-gray-400 tracking-[0.2em] mt-0.5">External Research Links (Up to 4)</p>
+                  <h4 className="text-base font-semibold text-ug-navy">Portfolio links</h4>
+                  <p className="text-xs text-slate-500 mt-0.5">Up to four external research links</p>
                 </div>
               </div>
               
-               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {[
                   { label: "Main Portfolio Website", val: website, setter: setWebsite, placeholder: "https://yourwebsite.com" },
                   { label: "LinkedIn Profile", val: website2, setter: setWebsite2, placeholder: "https://linkedin.com/in/..." },
@@ -435,17 +444,18 @@ export const ProfileSettings: React.FC<{
                   { label: "Extra Portfolio Slot", val: website4, setter: setWebsite4, placeholder: "Any other relevant link" },
                 ].map((input, idx) => (
                   <div key={idx} className="space-y-2">
-                    <label className="text-[11px] font-semibold text-gray-500 tracking-wide ml-1">{input.label}</label>
+                    <label htmlFor={`profile-link-${idx}`} className="text-xs font-medium text-slate-600">{input.label}</label>
                     <div className="relative group">
                       <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-ug-teal transition-colors">
                         <LinkIcon size={14} />
                       </div>
                       <input 
+                        id={`profile-link-${idx}`}
                         type="url" 
                         placeholder={input.placeholder}
                         value={input.val || ''} 
                         onChange={e => input.setter(e.target.value)} 
-                        className="w-full pl-11 pr-4 py-3 bg-gray-50/50 border border-gray-200 rounded-xl font-bold text-ug-navy focus:bg-white focus:border-ug-teal focus:ring-4 focus:ring-ug-teal/5 outline-none transition-all shadow-inner text-xs" 
+                        className="min-h-11 w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-lg font-medium text-ug-navy focus:bg-white focus:border-ug-teal outline-none text-sm"
                       />
                     </div>
                   </div>
@@ -453,11 +463,11 @@ export const ProfileSettings: React.FC<{
               </div>
             </div>
 
-            <div className="flex justify-end pt-4">
+            <div className="flex justify-end border-t border-slate-100 pt-3">
               <button 
                 type="submit" 
                 disabled={loading} 
-                className="group w-full sm:w-auto bg-ug-navy text-white px-8 py-3.5 rounded-xl font-semibold text-[11px] tracking-wide shadow-md hover:bg-ug-teal transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
+                className="group min-h-11 w-full sm:w-auto bg-ug-navy text-white px-5 py-2.5 rounded-lg font-semibold text-sm hover:bg-ug-teal transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {loading ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} className="group-hover:scale-125 transition-transform" />}
                 Save My Profile
@@ -466,8 +476,8 @@ export const ProfileSettings: React.FC<{
           </div>
         </div>
 
-         <div className="space-y-4 lg:col-span-4 lg:self-start">
-          <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+         <div className="min-w-0 space-y-3 xl:col-span-3 xl:self-start">
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 [&_button]:min-h-11">
             <h4 className="text-[11px] font-semibold text-gray-400 tracking-wide px-1">Account Management</h4>
             <div className="space-y-1">
               {isResettingPassword ? (
@@ -489,18 +499,22 @@ export const ProfileSettings: React.FC<{
                   
                   <div className="space-y-1.5">
                     <input 
+                      aria-label="New password"
+                      autoComplete="new-password"
                       type="password"
                       placeholder="New Password"
                       value={newPassword}
                       onChange={e => setNewPassword(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs text-ug-navy placeholder-gray-400 focus:border-ug-teal outline-none"
+                      className="min-h-11 w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-base sm:text-sm text-ug-navy placeholder-gray-400 focus:border-ug-teal"
                     />
                     <input 
+                      aria-label="Confirm new password"
+                      autoComplete="new-password"
                       type="password"
                       placeholder="Confirm Password"
                       value={confirmPassword}
                       onChange={e => setConfirmPassword(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs text-ug-navy placeholder-gray-400 focus:border-ug-teal outline-none"
+                      className="min-h-11 w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-base sm:text-sm text-ug-navy placeholder-gray-400 focus:border-ug-teal"
                     />
                   </div>
                   
@@ -571,28 +585,29 @@ export const ProfileSettings: React.FC<{
       </div>
 
       {/* Edit Profile Modal */}
-      {isEditModalOpen && (
+      {isEditModalOpen && createPortal(
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-ug-navy/60 backdrop-blur-md" onClick={() => setIsEditModalOpen(false)}></div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-xl relative w-full max-w-lg overflow-hidden animate-fade-in z-[160] max-h-[90vh] flex flex-col">
-            <div className="p-8 md:p-6 border-b border-gray-100 flex justify-between items-center shrink-0">
+          <div ref={editDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="edit-profile-title" className="bg-white rounded-2xl border border-gray-100 shadow-xl relative w-full max-w-lg overflow-hidden z-[160] max-h-[calc(100dvh-2rem)] flex flex-col [&_button]:min-h-11 [&_input]:text-base sm:[&_input]:text-sm">
+            <div className="p-4 sm:p-5 border-b border-gray-100 flex justify-between items-center gap-3 shrink-0">
               <div>
-                <h3 className="text-2xl font-bold text-ug-navy tracking-tight">Edit Profile Info</h3>
+                <h3 id="edit-profile-title" className="text-xl font-semibold text-ug-navy tracking-tight">Edit Profile Info</h3>
                 <p className="text-[11px] font-semibold text-gray-400 tracking-wide mt-1">Name & Profile Picture</p>
               </div>
               <button 
                 type="button"
+                aria-label="Close profile editor"
                 onClick={() => setIsEditModalOpen(false)}
-                className="w-10 h-10 bg-gray-50 text-gray-400 hover:text-ug-navy rounded-full flex items-center justify-center transition text-2xl font-bold"
+                className="min-w-11 min-h-11 bg-slate-50 text-slate-600 hover:text-ug-navy rounded-full flex items-center justify-center text-2xl"
               >
                 &times;
               </button>
             </div>
             
-            <form onSubmit={handleSaveEditModal} className="p-8 md:p-6 space-y-8 overflow-y-auto custom-scrollbar flex-1">
+            <form onSubmit={handleSaveEditModal} className="min-h-0 p-4 sm:p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1">
               {/* Profile Picture Selector */}
               <div className="flex flex-col items-center gap-4">
-                <div 
+                <button type="button" aria-label="Choose profile image"
                   onClick={() => fileInputRef.current?.click()}
                   className="w-32 h-32 rounded-2xl overflow-hidden bg-gray-50 border-4 border-gray-100 shadow-lg cursor-pointer relative group/avatar"
                 >
@@ -607,7 +622,7 @@ export const ProfileSettings: React.FC<{
                     <Camera size={18} className="mb-1" />
                     Upload
                   </div>
-                </div>
+                </button>
                 <button 
                   type="button" 
                   onClick={() => fileInputRef.current?.click()}
@@ -616,6 +631,7 @@ export const ProfileSettings: React.FC<{
                   Choose Image
                 </button>
                 <input 
+                  aria-label="Upload profile image"
                   type="file" 
                   ref={fileInputRef} 
                   className="hidden" 
@@ -632,8 +648,9 @@ export const ProfileSettings: React.FC<{
 
               {/* Name Field */}
               <div className="space-y-2">
-                <label className="text-[11px] font-semibold text-gray-500 tracking-wide ml-1">Full Name / Display Name</label>
+                <label htmlFor="edit-profile-name" className="text-sm font-medium text-slate-600">Full Name / Display Name</label>
                 <input 
+                  id="edit-profile-name"
                   type="text" 
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
@@ -661,12 +678,12 @@ export const ProfileSettings: React.FC<{
             </form>
           </div>
         </div>
-      )}
+      , document.body)}
 
       {/* Delete Account Confirmation Modal */}
-      {isDeleteModalOpen && (
+      {isDeleteModalOpen && createPortal(
         <div className="fixed inset-0 z-[10000] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 md:p-6 my-0">
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-xl relative w-full max-w-lg overflow-hidden animate-fade-in my-auto flex flex-col max-h-[85vh] sm:max-h-[90vh]">
+          <div ref={deleteDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="delete-account-title" className="bg-white rounded-2xl border border-gray-100 shadow-xl relative w-full max-w-lg overflow-hidden my-auto flex flex-col max-h-[calc(100dvh-2rem)] [&_button]:min-h-11 [&_input:not([type=checkbox])]:min-h-11 [&_select]:min-h-11">
             {/* Modal Header */}
             <div className="p-5 sm:p-6 pb-4 border-b border-gray-100 flex justify-between items-start shrink-0 bg-white z-10">
               <div className="flex items-center gap-3 border-b border-gray-100 pb-5">
@@ -674,15 +691,16 @@ export const ProfileSettings: React.FC<{
                   <Trash2 size={22} />
                 </div>
                 <div>
-                  <h3 className="text-lg sm:text-xl font-bold text-ug-navy">Delete Account</h3>
+                  <h3 id="delete-account-title" className="text-lg sm:text-xl font-bold text-ug-navy">Delete Account</h3>
                   <p className="text-[11px] font-semibold tracking-wider text-gray-400 mt-0.5">Permanent Offboarding & Data Erasure</p>
                 </div>
               </div>
               <button 
                 type="button"
+                aria-label="Close account deletion"
                 disabled={deletingAccount}
                 onClick={() => setIsDeleteModalOpen(false)}
-                className="w-8 h-8 bg-gray-50 text-gray-400 hover:text-ug-navy rounded-full flex items-center justify-center transition text-xl font-bold cursor-pointer disabled:opacity-50 shrink-0"
+                className="min-w-11 min-h-11 bg-slate-50 text-slate-600 hover:text-ug-navy rounded-full flex items-center justify-center text-xl cursor-pointer disabled:opacity-50 shrink-0"
               >
                 &times;
               </button>
@@ -703,10 +721,11 @@ export const ProfileSettings: React.FC<{
               <form onSubmit={handleConfirmDeleteAccount} className="space-y-5">
                 {/* Reason Category Selection */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold tracking-wider text-gray-500 block">
+                  <label htmlFor="delete-account-reason" className="text-xs font-medium text-slate-600 block">
                     Why are you deleting your account? <span className="text-red-500">*</span>
                   </label>
                   <select
+                    id="delete-account-reason"
                     value={deleteReasonCategory}
                     onChange={(e) => setDeleteReasonCategory(e.target.value)}
                     className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-ug-navy focus:outline-none focus:ring-2 focus:ring-ug-teal/50 cursor-pointer"
@@ -723,10 +742,11 @@ export const ProfileSettings: React.FC<{
 
                 {/* Additional Details */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold tracking-wider text-gray-500 block">
+                  <label htmlFor="delete-account-details" className="text-xs font-medium text-slate-600 block">
                     Additional Details / Feedback (Optional)
                   </label>
                   <textarea
+                    id="delete-account-details"
                     rows={2}
                     value={deleteReasonDetails}
                     onChange={(e) => setDeleteReasonDetails(e.target.value)}
@@ -737,10 +757,12 @@ export const ProfileSettings: React.FC<{
 
                 {/* Password Confirmation */}
                 <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold tracking-wider text-gray-500 block">
+                  <label htmlFor="delete-account-password" className="text-xs font-medium text-slate-600 block">
                     Confirm Current Password <span className="text-red-500">*</span>
                   </label>
                   <input
+                    id="delete-account-password"
+                    autoComplete="current-password"
                     type="password"
                     required
                     value={deletePassword}
@@ -766,7 +788,7 @@ export const ProfileSettings: React.FC<{
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+                <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-3 pt-3 border-t border-gray-100">
                   <button
                     type="button"
                     disabled={deletingAccount}
@@ -797,7 +819,7 @@ export const ProfileSettings: React.FC<{
             </div>
           </div>
         </div>
-      )}
+      , document.body)}
     </div>
   );
 };

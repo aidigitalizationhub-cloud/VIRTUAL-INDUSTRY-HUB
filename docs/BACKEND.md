@@ -11,7 +11,7 @@
 
 - Better Auth is the sole application identity provider (`server/middleware/auth.ts`). Session resolved per request; Supabase Auth bearer JWTs are not accepted by the protected API. Supabase remains the database/storage provider.
 - `req.user`, `resolvedProfileId`, `userRole` attached after profile lookup by ID then email.
-- `Roles` = Admin, Industry/Partner, Researcher, Student, Investor (`server/middleware/auth.ts`). IP layer additionally accepts `TTO`, `TTO/IP`, `IP Office`, `Super Admin` role strings from `profiles.role` (`server/ip/ipAuthz.ts:1`).
+- Target roles are `Industry/Partner`, `Researcher`, `Student`, `Investor`, `TTO/IP Admin`, and `Super Admin`. The generic `Admin`, `TTO`, and `IP Office` values are migration-only legacy values and must not be accepted for new assignments.
 - Browser never holds service keys. `getServiceClient()` is server-only (`server/db/supabase.ts`); `getDbClientForRequest()` prefers caller token, falls back to service client (`server/middleware/auth.ts`).
 
 ## Middleware

@@ -8,7 +8,6 @@ import {
   getDbClientForRequest,
   getRequestProfileId,
   PROFILE_MUTABLE_FIELDS,
-  Roles,
   SELF_ASSIGNABLE_ROLES,
 } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
@@ -97,7 +96,10 @@ export const registerProfileRoutes = (app: Express) => {
         mainProfile.role = existing.role;
       } else {
         const requestedRole = incomingProfile.role;
-        mainProfile.role = SELF_ASSIGNABLE_ROLES.has(requestedRole) ? requestedRole : Roles.Researcher;
+        if (!SELF_ASSIGNABLE_ROLES.has(requestedRole)) {
+          return res.status(422).json({ error: 'A valid account type is required before profile creation.' });
+        }
+        mainProfile.role = requestedRole;
       }
 
       const result = existing
