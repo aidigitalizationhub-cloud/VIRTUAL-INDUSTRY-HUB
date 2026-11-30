@@ -1,6 +1,7 @@
 import React from 'react';
 import { Mail, MapPin, Globe, ExternalLink, Linkedin, Twitter, Facebook } from 'lucide-react';
 import { Tr } from './Tr';
+import LanguageSwitcher from './LanguageSwitcher';
 
 const Footer: React.FC = () => {
   return (
@@ -115,15 +116,18 @@ const Footer: React.FC = () => {
         </div>
 
         {/* Bottom copyright line */}
-        <div className="mt-8 pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+        <div className="mt-8 pt-6 border-t border-slate-800/80 space-y-4 text-xs text-slate-400">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <LanguageSwitcher tone="dark" className="w-full sm:w-52" />
+            <div className="flex items-center gap-4 text-xs">
+              <a href="#/privacy" className="hover:text-slate-200 transition-colors"><Tr text="Privacy Policy" /></a>
+              <span>•</span>
+              <a href="#/terms" className="hover:text-slate-200 transition-colors"><Tr text="Terms of Service" /></a>
+            </div>
+          </div>
           <p className="text-center sm:text-left">
             &copy; {new Date().getFullYear()} <Tr text="Institute of Applied Science and Technology, University of Ghana. All rights reserved." />
           </p>
-          <div className="flex items-center gap-4 text-xs">
-            <a href="#/privacy" className="hover:text-slate-200 transition-colors"><Tr text="Privacy Policy" /></a>
-            <span>•</span>
-            <a href="#/terms" className="hover:text-slate-200 transition-colors"><Tr text="Terms of Service" /></a>
-          </div>
         </div>
 
       </div>

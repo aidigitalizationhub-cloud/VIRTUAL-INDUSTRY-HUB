@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Mail, Lock, Sparkles, ArrowRight, CheckCircle, Loader2, Eye, EyeOff } from 'lucide-react';
-import { authClient, getAuthUser, signInWithEmail } from '../lib/auth-client';
+import { getAuthUser, signInWithEmail, signOutWithEmail } from '../lib/auth-client';
 import { StorageService } from '../services/storageService';
 import { useToast } from '../contexts/ToastContext';
 import { isAdministrativeRole } from '../lib/dashboardRouting';
@@ -36,7 +36,7 @@ export const AdminLogin: React.FC<{ onAuthenticated: (user: { id: string }) => P
 
        if (!isAdministrativeRole(profile.role)) {
         // Log out immediately to prevent illegal session
-        await (authClient as any).signOut?.();
+        await signOutWithEmail();
         throw new Error("Access Denied: Your profile does not possess Administrative clearance.");
       }
 

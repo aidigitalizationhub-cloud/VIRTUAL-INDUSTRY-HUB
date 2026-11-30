@@ -1,6 +1,22 @@
 // UI phrase resources. Research content, names, attachments, and API errors are not translated.
 // Columns: English phrase/key, French, Twi, Kiswahili.
 const phrases: ReadonlyArray<readonly [string, string, string, string]> = [
+  ['Research focus areas', 'Domaines de recherche', 'Nhwehwɛmu afã', 'Maeneo ya utafiti'],
+  ['Choose a research focus', 'Choisir un domaine de recherche', 'Paw nhwehwɛmu fã', 'Chagua eneo la utafiti'],
+  ['Previous slide', 'Diapositive précédente', 'Mfonini a atwam', 'Slaidi iliyotangulia'],
+  ['Next slide', 'Diapositive suivante', 'Mfonini a edi hɔ', 'Slaidi inayofuata'],
+  ['Pause slideshow', 'Mettre le diaporama en pause', 'Gyina mfonini no kɔ so no', 'Sitisha onyesho la slaidi'],
+  ['Resume slideshow', 'Reprendre le diaporama', 'Toa mfonini no kɔ so', 'Endelea na onyesho la slaidi'],
+  ['Motion reduced', 'Animations réduites', 'Ahokeka so atew', 'Mwendo umepunguzwa'],
+  ['Preferences', 'Préférences', 'Apɛde', 'Mapendeleo'],
+  ['Language', 'Langue', 'Kasa', 'Lugha'],
+  ['Appearance', 'Apparence', 'Hwɛbea', 'Mwonekano'],
+  ['Light', 'Clair', 'Hann', 'Mwanga'],
+  ['Dark', 'Sombre', 'Sum', 'Giza'],
+  ['System', 'Système', 'Afiri nhyehyɛe', 'Mfumo'],
+  ['Changes apply immediately on this device.', 'Les modifications s’appliquent immédiatement sur cet appareil.', 'Nsakrae no yɛ adwuma ntɛm wɔ saa afiri yi so.', 'Mabadiliko yanatumika mara moja kwenye kifaa hiki.'],
+  ['Changing language…', 'Changement de langue…', 'Yɛresesa kasa…', 'Kubadilisha lugha…'],
+  ['Language could not be loaded. Please try again.', 'La langue n’a pas pu être chargée. Veuillez réessayer.', 'Yɛantumi anfa kasa no amma. Sɔ hwɛ bio.', 'Lugha haikuweza kupakiwa. Tafadhali jaribu tena.'],
   ['Home', 'Accueil', 'Fie', 'Nyumbani'],
   ['Back', 'Retour', 'San kɔ', 'Rudi'],
   ['Continue', 'Continuer', 'Toa so', 'Endelea'],

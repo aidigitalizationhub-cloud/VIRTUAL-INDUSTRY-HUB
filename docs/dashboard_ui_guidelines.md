@@ -135,6 +135,15 @@ The Matches workspace is an action-oriented discovery page, not a generic card g
 - Matching, profile processing, scoring, and submission endpoints remain unchanged. Opt-in client error propagation distinguishes failed loads from empty results, and request sequence checks prevent old results/rankings replacing newer data.
 - Browser coverage exercises researcher and partner flows, existing message payloads, search/status changes, drafts after errors, missing matching profiles, keyboard focus, narrow and short screens, and light/dark accessibility.
 
+### Profile preferences
+
+- Language and appearance are managed in `Profile → Preferences`, alongside Account Management. Changes use the existing browser-saved i18next and theme preferences and apply immediately, independently of Save My Profile.
+- Appearance supports Light, Dark, and System using the shared theme store. System follows device appearance changes.
+- The public header has no language selector. Visitors use the labelled language field in the public footer.
+- `LanguageSwitcher.tsx` is a shared native select for the footer and `ProfilePreferences.tsx`. It loads translations before switching, preserves the `i18nextLng` preference, and reports loading failures inline.
+- Preferences is available through Profile navigation for standard and administrative roles.
+- New preference labels and status messages have English, French, Twi, and Kiswahili UI resources.
+
 ### Messages
 
 Messages uses an inbox-first, Gmail-style layout rather than a narrow chat list and speech bubbles.

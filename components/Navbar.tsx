@@ -4,7 +4,6 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Menu, X, User, LogIn, LogOut, LayoutDashboard, ChevronRight } from 'lucide-react';
 import NotificationCenter from './NotificationCenter';
-import LanguageSwitcher from './LanguageSwitcher';
 import ThemeSwitcher from './ThemeSwitcher';
 import { User as UserType } from '../types';
 
@@ -87,7 +86,6 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
           {/* User & Controls Right Side */}
           <div className="hidden lg:flex items-center gap-3">
              <ThemeSwitcher />
-             <LanguageSwitcher />
 
              {isAuthenticated && (
                <NotificationCenter user={user} onSelectMessage={onSelectMessage} />
@@ -135,7 +133,6 @@ const Navbar: React.FC<NavbarProps> = ({ isAuthenticated, user, onUserIconClick,
           {/* Mobile menu toggle & quick controls */}
           <div className="ml-2 -mr-1 flex shrink-0 lg:hidden items-center gap-1 sm:gap-2">
              <ThemeSwitcher />
-             <LanguageSwitcher dropdownPosition="right" />
 
              {isAuthenticated && (
                <NotificationCenter user={user} onSelectMessage={onSelectMessage} />

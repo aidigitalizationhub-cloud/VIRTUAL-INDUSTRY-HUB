@@ -45,5 +45,15 @@ export const signInWithEmail = async (email: string, password: string) => {
   return result;
 };
 
+/** Explicit same-origin sign-out keeps admin access-denial cleanup off the dynamic client proxy. */
+export const signOutWithEmail = async (): Promise<void> => {
+  const response = await fetch(`${authURL}/sign-out`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`Sign-out failed (${response.status}).`);
+};
+
 // Re-export useful hooks for convenience
 export const { useSession, signIn, signUp, signOut } = authClient;

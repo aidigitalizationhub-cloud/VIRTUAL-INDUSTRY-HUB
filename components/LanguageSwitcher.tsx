@@ -1,97 +1,42 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Check } from 'lucide-react';
-import { SUPPORTED_LANGUAGES, loadLanguageAsync, LanguageCode } from '../src/i18n';
+import { SUPPORTED_LANGUAGES, isLanguageLoaded, languageCode, loadLanguageAsync, type LanguageCode } from '../src/i18n';
+import { useUiText } from '../hooks/useUiText';
 
 interface LanguageSwitcherProps {
   className?: string;
-  dropdownPosition?: 'left' | 'right';
+  tone?: 'light' | 'dark';
 }
 
-export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
-  className = '',
-  dropdownPosition = 'right',
-}) => {
+/** Native selection stays keyboard-accessible and fits both profile cards and the footer. */
+export function LanguageSwitcher({ className = '', tone = 'light' }: LanguageSwitcherProps) {
   const { i18n } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const text = useUiText();
+  const id = useId();
+  const [changing, setChanging] = useState(false);
+  const [error, setError] = useState('');
+  const current = languageCode(i18n.language || 'en');
 
-  const currentLangCode = (i18n.language ? i18n.language.split('-')[0].toLowerCase() : 'en') as LanguageCode;
-  
-  const currentLangObj = SUPPORTED_LANGUAGES.find(l => l.code === currentLangCode) || SUPPORTED_LANGUAGES[0];
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleLanguageChange = async (langCode: LanguageCode) => {
-    setIsOpen(false);
-    if (langCode === currentLangCode) return;
-
-    await loadLanguageAsync(langCode);
-    await i18n.changeLanguage(langCode);
-    localStorage.setItem('i18nextLng', langCode);
+  const changeLanguage = async (next: LanguageCode) => {
+    if (changing || next === current || !SUPPORTED_LANGUAGES.some(language => language.code === next)) return;
+    setChanging(true); setError('');
+    try {
+      await loadLanguageAsync(next);
+      if (!isLanguageLoaded(next)) throw new Error('Language could not be loaded. Please try again.');
+      await i18n.changeLanguage(next);
+      try { localStorage.setItem('i18nextLng', next); } catch { /* The selected language still applies to the current page. */ }
+    } catch { setError('Language could not be loaded. Please try again.'); }
+    finally { setChanging(false); }
   };
 
-  return (
-    <div className={`relative inline-block text-left ${className}`} ref={dropdownRef}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold backdrop-blur-md border border-white/10 transition-all duration-200 cursor-pointer shadow-sm focus:outline-none focus:ring-2 focus:ring-ug-teal"
-        aria-expanded={isOpen}
-        aria-haspopup="true"
-        title="Select Language / Changement de langue"
-      >
-        <span className="text-sm leading-none" role="img" aria-label={currentLangObj.label}>
-          {currentLangObj.flag}
-        </span>
-        <span className="hidden sm:inline-block font-medium tracking-wide">
-          {currentLangObj.label}
-        </span>
-        <ChevronDown size={14} className={`text-gray-300 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      {isOpen && (
-        <div
-          className={`absolute ${dropdownPosition === 'right' ? 'right-0' : 'left-0'} mt-2 w-44 rounded-2xl bg-white shadow-xl border border-gray-100 py-2 z-[9999] animate-in fade-in zoom-in-95 duration-150`}
-        >
-          <div className="px-3 py-1.5 text-[11px] font-semibold text-gray-400 tracking-wider border-b border-gray-100 mb-1">
-            Language / Lugha / Kasa
-          </div>
-          {SUPPORTED_LANGUAGES.map((lang) => {
-            const isSelected = lang.code === currentLangCode;
-            return (
-              <button
-                key={lang.code}
-                onClick={() => handleLanguageChange(lang.code)}
-                className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between font-medium transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-ug-teal/10 text-ug-navy font-bold'
-                    : 'text-gray-700 hover:bg-gray-50 hover:text-ug-navy'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-base leading-none" role="img" aria-label={lang.label}>
-                    {lang.flag}
-                  </span>
-                  <span>{lang.label}</span>
-                </div>
-                {isSelected && <Check size={14} className="text-ug-teal shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
+  return <div className={`min-w-0 space-y-1.5 ${className}`}>
+    <label htmlFor={id} className={`block text-sm font-medium ${tone === 'dark' ? 'text-slate-200' : 'text-slate-600'}`}>{text('Language')}</label>
+    <select id={id} value={current} onChange={event => void changeLanguage(event.target.value as LanguageCode)} disabled={changing} aria-busy={changing} aria-describedby={error ? `${id}-error` : changing ? `${id}-status` : undefined} className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-800 disabled:cursor-wait disabled:opacity-60 sm:text-sm">
+      {SUPPORTED_LANGUAGES.map(language => <option key={language.code} value={language.code} lang={language.code}>{language.label}</option>)}
+    </select>
+    {changing && <p id={`${id}-status`} role="status" className={`text-xs ${tone === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>{text('Changing language…')}</p>}
+    {error && <p id={`${id}-error`} role="alert" className={`text-sm ${tone === 'dark' ? 'text-red-200' : 'text-red-700 dark:text-red-300'}`}>{text(error)}</p>}
+  </div>;
+}
 
 export default LanguageSwitcher;

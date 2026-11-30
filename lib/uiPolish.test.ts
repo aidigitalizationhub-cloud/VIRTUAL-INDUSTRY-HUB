@@ -24,6 +24,24 @@ describe('theme, image, and route polish', () => {
     expect(screen.getByAltText('Project').getAttribute('loading')).toBe('lazy');
   });
 
+  it('uses a real placeholder for empty or whitespace-only sources and fallbacks', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { rerender } = render(h(ImageWithFallback, { src: '', fallbackSrc: '', alt: 'Missing project image' }));
+    expect(screen.getByAltText('Missing project image').getAttribute('src')).toBe('/image-fallback.svg');
+    rerender(h(ImageWithFallback, { src: '   ', fallbackSrc: '   ', alt: 'Missing project image' }));
+    expect(screen.getByAltText('Missing project image').getAttribute('src')).toBe('/image-fallback.svg');
+    expect(errors.mock.calls.some(args => args.some(value => String(value).includes('empty string')))).toBe(false);
+  });
+
+  it('falls back after an image failure even when the supplied fallback is empty', () => {
+    render(h(ImageWithFallback, { src: 'https://images.unsplash.com/photo-test', fallbackSrc: '', alt: 'Failed project image' }));
+    const image = screen.getByAltText('Failed project image');
+    expect(image.getAttribute('srcset')).toContain('480w');
+    fireEvent.error(image);
+    expect(image.getAttribute('src')).toBe('/image-fallback.svg');
+    expect(image.hasAttribute('srcset')).toBe(false);
+  });
+
   it('synchronizes multiple theme controls and the document', () => {
     localStorage.setItem('ug_vih_theme_preference', 'light');
     render(h('div', null, h(ThemeProbe, { id: 'Desktop' }), h(ThemeProbe, { id: 'Mobile' })));

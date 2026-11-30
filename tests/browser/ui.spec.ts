@@ -27,7 +27,10 @@ async function mockApi(page: Page, signedIn = false, onboarding = false) {
   await page.route('**/rest/v1/**', (route) => route.fulfill({ json: [], headers: { 'Access-Control-Allow-Origin': '*' } }));
   await page.route('**/images.unsplash.com/**', (route) => route.abort());
   await page.route('**/fonts.googleapis.com/**', (route) => route.abort());
-  await page.addInitScript(() => { localStorage.setItem('ug_vih_theme_preference', 'light'); localStorage.setItem('i18nextLng', 'en'); });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('ug_vih_theme_preference')) localStorage.setItem('ug_vih_theme_preference', 'light');
+    if (!localStorage.getItem('i18nextLng')) localStorage.setItem('i18nextLng', 'en');
+  });
 }
 
 test('public discovery and navigation fit narrow and wide screens', async ({ page }) => {
@@ -88,6 +91,24 @@ test('signup dialog contains focus and has no serious or critical axe findings',
   await expect(dialog).not.toBeVisible();
 });
 
+test('admin login rejects a standard account and signs out with a literal HTTP method', async ({ page }) => {
+  await mockApi(page);
+  let signOutBody: string | null = null;
+  await page.route('**/api/auth/sign-in/email', route => route.fulfill({ json: { user: { ...profile, role: 'Researcher', emailVerified: true } } }));
+  await page.route('**/api/auth/get-session', route => route.fulfill({ json: { user: { ...profile, role: 'Researcher', emailVerified: true }, session: { id: 'fixture' } } }));
+  await page.route('**/api/auth/sign-out', route => {
+    signOutBody = JSON.stringify(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.goto('/#/admin/login');
+  await page.getByLabel('Administrative Email', { exact: true }).fill(profile.email);
+  await page.getByLabel('Password', { exact: true }).fill('correct-password');
+  await page.getByRole('button', { name: 'Verify Credentials & Enter Panel', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Access Denied');
+  expect(signOutBody).not.toBeNull();
+  expect(await page.evaluate(() => document.cookie)).not.toContain('better-auth.session_token');
+});
+
 test('onboarding validates accessible fields and protects an unsaved route change', async ({ page }) => {
   await mockApi(page, true, true);
   await page.setViewportSize({ width: 375, height: 812 });
@@ -139,6 +160,11 @@ test('home slideshow respects reduced motion', async ({ page }) => {
   const title = await page.locator('h1').textContent();
   await page.waitForTimeout(6500);
   await expect(page.locator('h1')).toHaveText(title!);
+  await page.getByRole('button', { name: 'Next slide', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Pharmaceuticals', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next slide', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Motion reduced', exact: true })).toBeDisabled();
 });
 
 const overviewProjects = ['Published', 'Pending Review', 'Documents Requested', 'Edits Requested', 'Published'].map((status, index) => ({
@@ -150,6 +176,8 @@ const overviewProjects = ['Published', 'Pending Review', 'Documents Requested', 
 }));
 
 test('researcher overview is responsive and status cards filter real projects', async ({ page }, testInfo) => {
+  const emptyImageWarnings: string[] = [];
+  page.on('console', message => { if (message.text().includes('empty string') && message.text().includes('src')) emptyImageWarnings.push(message.text()); });
   await mockApi(page, true);
   await page.route('**/api/projects/mine', route => route.fulfill({ json: { projects: overviewProjects } }));
   for (const width of [320, 375, 768, 1024, 1440, 1920]) {
@@ -171,6 +199,7 @@ test('researcher overview is responsive and status cards filter real projects', 
     await expect(projects.getByRole('heading', { name: 'Research project 5', exact: true })).toBeVisible();
     await expect(projects.getByRole('heading', { name: 'Research project 2', exact: true })).toHaveCount(0);
   }
+  expect(emptyImageWarnings).toEqual([]);
 });
 
 test('researcher overview handles empty, loading and failed data without misleading counts', async ({ page }) => {
@@ -827,4 +856,150 @@ test('shared overview headers and metrics fit student, investor, and industry pa
       await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
     }
   }
+});
+
+test('visitor language selection is in the footer and persists without a header selector', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/#/projects');
+  const footer = page.getByRole('contentinfo');
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(page.getByRole('navigation').getByRole('combobox', { name: 'Language', exact: true })).toHaveCount(0);
+    const language = footer.getByRole('combobox', { name: 'Language', exact: true });
+    await language.scrollIntoViewIfNeeded();
+    await expect(language).toBeVisible();
+    expect((await language.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await footer.getByRole('combobox', { name: 'Language', exact: true }).selectOption('fr');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expect(footer.getByRole('combobox', { name: 'Langue', exact: true })).toHaveValue('fr');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expect(footer.getByRole('combobox', { name: 'Langue', exact: true })).toHaveValue('fr');
+});
+
+test('profile preferences apply language and appearance immediately and preserve saved values', async ({ page }) => {
+  await mockApi(page, true);
+  const updates: string[] = [];
+  page.on('request', request => { if (request.url().endsWith('/api/profile/update')) updates.push(request.url()); });
+  await page.goto('/#/dashboard/profile');
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 812 });
+    const preferences = page.getByRole('region', { name: 'Preferences', exact: true });
+    await expect(preferences).toBeVisible();
+    for (const control of await preferences.getByRole('combobox').all()) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.getByRole('region', { name: 'Workspace content' }).evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByLabel('Full Name / Display Name', { exact: true }).fill('Unsaved profile edit');
+  await page.getByRole('region', { name: 'Preferences', exact: true }).getByRole('combobox', { name: 'Language', exact: true }).selectOption('fr');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expect(page.getByLabel('Full Name / Display Name', { exact: true })).toHaveValue('Unsaved profile edit');
+  await page.getByRole('combobox', { name: 'Apparence', exact: true }).selectOption('dark');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  expect(updates).toHaveLength(0);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.getByRole('combobox', { name: 'Langue', exact: true })).toHaveValue('fr');
+  await expect(page.getByRole('combobox', { name: 'Apparence', exact: true })).toHaveValue('dark');
+  await page.getByRole('combobox', { name: 'Apparence', exact: true }).selectOption('system');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await expect(page.getByRole('combobox', { name: 'Apparence', exact: true })).toHaveValue('system');
+  await page.getByRole('combobox', { name: 'Apparence', exact: true }).selectOption('light');
+  await page.getByRole('combobox', { name: 'Langue', exact: true }).selectOption('en');
+  const audit = await new AxeBuilder({ page }).include('[aria-label="Workspace content"]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+  expect(audit.violations.filter(issue => ['critical', 'serious'].includes(issue.impact || '')), JSON.stringify(audit.violations, null, 2)).toEqual([]);
+});
+
+test('administrative roles can reach profile preferences through dashboard navigation', async ({ page }) => {
+  await mockApi(page, true);
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const role of ['TTO/IP Admin', 'Super Admin']) {
+    await page.route('**/api/profile/me', route => route.fulfill({ json: { profile: { ...profile, role } } }));
+    await page.goto('/#/dashboard/profile');
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Preferences', exact: true })).toBeVisible();
+    const profileButton = page.getByRole('navigation', { name: 'Dashboard navigation', exact: true }).getByRole('button', { name: 'Profile', exact: true });
+    await expect(profileButton).toHaveAttribute('aria-current', 'page');
+    await expect(profileButton).toBeInViewport();
+  }
+});
+
+test('home research showcase rotates, pauses, resumes, and supports keyboard category selection', async ({ page }) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.clock.install();
+  await page.goto('/#/');
+  const hero = page.getByRole('region', { name: 'Research focus areas', exact: true });
+  await expect(hero.getByRole('heading', { name: 'Vaccine Innovation', exact: true })).toBeVisible();
+  await page.clock.runFor(6500);
+  await expect(hero.getByRole('heading', { name: 'Pharmaceuticals', exact: true })).toBeVisible();
+  await hero.getByRole('button', { name: 'Pause slideshow', exact: true }).click();
+  await page.clock.runFor(6500);
+  await expect(hero.getByRole('heading', { name: 'Pharmaceuticals', exact: true })).toBeVisible();
+  await hero.getByRole('button', { name: 'Resume slideshow', exact: true }).click();
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(6500);
+  await expect(hero.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
+  await page.clock.runFor(6500);
+  await expect(hero.getByRole('heading', { name: 'Vaccine Innovation', exact: true })).toBeVisible();
+  await hero.getByRole('link').focus();
+  await page.clock.runFor(6500);
+  await expect(hero.getByRole('heading', { name: 'Vaccine Innovation', exact: true })).toBeVisible();
+  const first = hero.getByRole('group', { name: 'Choose a research focus', exact: true }).getByRole('button').first();
+  await first.focus();
+  await first.press('End');
+  await expect(hero.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
+  await first.press('ArrowLeft');
+  await expect(hero.getByRole('heading', { name: 'Pharmaceuticals', exact: true })).toBeVisible();
+});
+
+test('home research showcase uses supplied backgrounds, fits devices, and links to the correct pipelines', async ({ page }, testInfo) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#/');
+  const hero = page.getByRole('region', { name: 'Research focus areas', exact: true });
+  const categories = [
+    { title: 'Vaccine Innovation', area: 'Vaccines', image: '/images/home/vaccine-innovation.jpg' },
+    { title: 'Pharmaceuticals', area: 'Pharmaceutical', image: '/images/home/pharmaceuticals.jpg' },
+    { title: 'Diagnostics', area: 'Diagnostics Tools & Systems', image: '/images/home/diagnostics.jpg' },
+  ];
+  await expect(hero.locator('img')).toHaveCount(3);
+  expect(await hero.locator('img').evaluateAll(images => images.map(image => image.getAttribute('src')))).toEqual(categories.map(category => category.image));
+  await expect.poll(() => hero.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await expect(page.getByText('Accelerating Regional Health', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Connecting African ingenuity with global markets through cloud-first collaboration.', { exact: true })).toHaveCount(0);
+  for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const [index, category] of categories.entries()) {
+      const selector = hero.getByRole('group', { name: 'Choose a research focus', exact: true }).getByRole('button').nth(index);
+      await selector.click();
+      await expect(selector).toHaveAttribute('aria-pressed', 'true');
+      await expect(hero.getByRole('heading', { name: category.title, exact: true })).toBeVisible();
+      await expect(hero.getByRole('link')).toHaveAttribute('href', `#/projects?track=${encodeURIComponent(category.area)}`);
+      expect((await selector.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(await hero.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+    await hero.getByRole('group', { name: 'Choose a research focus', exact: true }).getByRole('button').first().click();
+    if (width === 375 || width === 1440) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: testInfo.outputPath(`home-showcase-${width}.png`) });
+    }
+  }
+  await page.setViewportSize({ width: 375, height: 812 });
+  for (const dark of [false, true]) {
+    if (dark) await page.getByRole('button', { name: 'Toggle light and dark theme', exact: true }).click();
+    const audit = await new AxeBuilder({ page }).include('section[aria-roledescription="carousel"]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(audit.violations.filter(issue => ['critical', 'serious'].includes(issue.impact || '')), JSON.stringify(audit.violations, null, 2)).toEqual([]);
+  }
+  await hero.getByRole('button', { name: 'Next slide', exact: true }).click();
+  await hero.getByRole('button', { name: 'Next slide', exact: true }).click();
+  await hero.getByRole('link').click();
+  await expect(page).toHaveURL(/projects\?track=Diagnostics%20Tools%20%26%20Systems$/);
+  await expect(page.getByRole('heading', { name: 'Research Pipeline', exact: true })).toBeVisible();
 });

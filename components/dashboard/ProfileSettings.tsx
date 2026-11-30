@@ -9,6 +9,7 @@ import { safeExternalUrl } from '../../lib/urlSafety';
 import { StorageService } from '../../services/storageService';
 import ImageWithFallback from '../ImageWithFallback';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { ProfilePreferences } from './ProfilePreferences';
 
 export const ProfileSettings: React.FC<{ 
   user: User | null; 
@@ -477,6 +478,7 @@ export const ProfileSettings: React.FC<{
         </div>
 
          <div className="min-w-0 space-y-3 xl:col-span-3 xl:self-start">
+          <ProfilePreferences />
           <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 [&_button]:min-h-11">
             <h4 className="text-[11px] font-semibold text-gray-400 tracking-wide px-1">Account Management</h4>
             <div className="space-y-1">
