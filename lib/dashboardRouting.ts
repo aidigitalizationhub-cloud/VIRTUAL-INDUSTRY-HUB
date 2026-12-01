@@ -40,7 +40,10 @@ export const isDashboardPathAllowed = (role: unknown, pathname: string): boolean
   if (pathname.startsWith('/dashboard/tto/') || pathname.startsWith('/dashboard/access-requests')) {
     return role === 'Super Admin';
   }
-  return ['/dashboard/overview', '/dashboard/matches', '/dashboard/messages', '/dashboard/profile', '/dashboard/disclosures'].includes(pathname)
+  if (pathname === '/dashboard/profile' && isAdministrativeRole(role)) return false;
+  const sharedPages = ['/dashboard/overview', '/dashboard/matches', '/dashboard/messages', '/dashboard/disclosures'];
+  if (pathname === '/dashboard/profile') return hasDashboardCapability(role, 'useWorkspace') && !isAdministrativeRole(role);
+  return sharedPages.includes(pathname)
     || /^\/dashboard\/disclosures\/[^/]+\/questions$/.test(pathname);
 };
 
@@ -69,7 +72,7 @@ export interface DashboardNavItem {
 /** One destination list for the desktop sidebar and mobile navigation. */
 export const dashboardNavigationItems = (role: unknown): DashboardNavItem[] => {
   const overview: DashboardNavItem = { id: 'overview', labelKey: 'dashboard.overview', path: dashboardLandingPath(role) };
-  if (isTtoRole(role)) return [overview, { id: 'disclosures', labelKey: 'dashboard.ttoIpOffice', path: '/dashboard/admin/disclosures' }, { id: 'profile', labelKey: 'dashboard.profile', path: '/dashboard/profile' }];
+  if (isTtoRole(role)) return [overview, { id: 'disclosures', labelKey: 'dashboard.ttoIpOffice', path: '/dashboard/admin/disclosures' }];
   if (role === 'Super Admin') return [
     overview,
     { id: 'users', labelKey: 'dashboard.users', path: '/dashboard/admin/users' },
@@ -80,7 +83,6 @@ export const dashboardNavigationItems = (role: unknown): DashboardNavItem[] => {
     { id: 'audit', labelKey: 'dashboard.governanceAudit', path: '/dashboard/admin/audit' },
     { id: 'tto', labelKey: 'dashboard.ttoIpOffice', path: '/dashboard/tto/disclosures' },
     { id: 'access', labelKey: 'dashboard.accessRequests', path: '/dashboard/access-requests' },
-    { id: 'profile', labelKey: 'dashboard.profile', path: '/dashboard/profile' },
   ];
   if (!hasDashboardCapability(role, 'useWorkspace')) return [];
   return [overview,

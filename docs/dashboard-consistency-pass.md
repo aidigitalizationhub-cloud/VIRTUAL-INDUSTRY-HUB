@@ -36,6 +36,7 @@ Replies prefer the explicitly selected disclosure when that disclosure exists in
 - Hub Stream images use the existing fallback image component.
 - Profile name, email, role, portfolio, password, and account-management fields have associated labels or accessible names.
 - Profile photo controls are keyboard buttons. Profile dialogs render through a portal, contain focus, support Escape, and restore focus to their trigger. Their contents fit bounded viewport-height shells.
+- The separate `/admin/login` page uses the University of Ghana brand lockup and a responsive sign-in layout. Administrative roles do not have a Profile & identity route or navigation item.
 - Long disclosure sections are keyboard-focusable scroll regions.
 
 ## Verification scope

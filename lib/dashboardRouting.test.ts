@@ -28,8 +28,12 @@ describe('dashboard routing and capabilities', () => {
     }
   });
 
-  it('makes profile preferences reachable for administrative roles', () => {
-    for (const role of ['TTO/IP Admin', 'Super Admin']) expect(dashboardNavigationItems(role).some(item => item.id === 'profile' && item.path === '/dashboard/profile')).toBe(true);
+  it('keeps account profile pages out of administrative workspaces', () => {
+    for (const role of ['TTO/IP Admin', 'Super Admin']) {
+      expect(dashboardNavigationItems(role).some(item => item.id === 'profile')).toBe(false);
+      expect(isDashboardPathAllowed(role, '/dashboard/profile')).toBe(false);
+    }
+    expect(isDashboardPathAllowed('Researcher', '/dashboard/profile')).toBe(true);
   });
 
   it('marks only the relevant destination active on nested pages', () => {

@@ -156,15 +156,16 @@ test('home slideshow respects reduced motion', async ({ page }) => {
   await mockApi(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/#/', { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('button', { name: 'Motion reduced' })).toBeDisabled();
+  const focusAreas = page.getByRole('group', { name: 'Choose a research focus', exact: true });
+  await expect(focusAreas.getByRole('button', { name: 'Vaccine Innovation', exact: true })).toBeEnabled();
   const title = await page.locator('h1').textContent();
   await page.waitForTimeout(6500);
   await expect(page.locator('h1')).toHaveText(title!);
-  await page.getByRole('button', { name: 'Next slide', exact: true }).click();
+  await focusAreas.getByRole('button', { name: 'Pharmaceuticals', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Pharmaceuticals', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Next slide', exact: true }).click();
+  await focusAreas.getByRole('button', { name: 'Diagnostics', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Motion reduced', exact: true })).toBeDisabled();
+  await expect(focusAreas.getByRole('button', { name: 'Diagnostics', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 const overviewProjects = ['Published', 'Pending Review', 'Documents Requested', 'Edits Requested', 'Published'].map((status, index) => ({
@@ -916,21 +917,21 @@ test('profile preferences apply language and appearance immediately and preserve
   expect(audit.violations.filter(issue => ['critical', 'serious'].includes(issue.impact || '')), JSON.stringify(audit.violations, null, 2)).toEqual([]);
 });
 
-test('administrative roles can reach profile preferences through dashboard navigation', async ({ page }) => {
+test('administrative navigation omits Profile and redirects direct profile URLs', async ({ page }) => {
   await mockApi(page, true);
   await page.setViewportSize({ width: 375, height: 812 });
   for (const role of ['TTO/IP Admin', 'Super Admin']) {
     await page.route('**/api/profile/me', route => route.fulfill({ json: { profile: { ...profile, role } } }));
+    await page.goto('/#/dashboard/admin/overview');
+    const nav = page.getByRole('navigation', { name: 'Dashboard navigation', exact: true });
+    await expect(nav.getByRole('button', { name: 'Profile', exact: true })).toHaveCount(0);
     await page.goto('/#/dashboard/profile');
-    await page.reload();
-    await expect(page.getByRole('region', { name: 'Preferences', exact: true })).toBeVisible();
-    const profileButton = page.getByRole('navigation', { name: 'Dashboard navigation', exact: true }).getByRole('button', { name: 'Profile', exact: true });
-    await expect(profileButton).toHaveAttribute('aria-current', 'page');
-    await expect(profileButton).toBeInViewport();
+    await expect(page).toHaveURL(/#\/dashboard\/admin\/overview$/);
+    await expect(nav.getByRole('button', { name: 'Profile', exact: true })).toHaveCount(0);
   }
 });
 
-test('home research showcase rotates, pauses, resumes, and supports keyboard category selection', async ({ page }) => {
+test('home research showcase rotates and pauses during hover or keyboard interaction', async ({ page }) => {
   await mockApi(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.clock.install();
@@ -939,20 +940,20 @@ test('home research showcase rotates, pauses, resumes, and supports keyboard cat
   await expect(hero.getByRole('heading', { name: 'Vaccine Innovation', exact: true })).toBeVisible();
   await page.clock.runFor(6500);
   await expect(hero.getByRole('heading', { name: 'Pharmaceuticals', exact: true })).toBeVisible();
-  await hero.getByRole('button', { name: 'Pause slideshow', exact: true }).click();
+  await page.mouse.move(500, 400);
   await page.clock.runFor(6500);
   await expect(hero.getByRole('heading', { name: 'Pharmaceuticals', exact: true })).toBeVisible();
-  await hero.getByRole('button', { name: 'Resume slideshow', exact: true }).click();
-  await page.mouse.move(0, 0);
-  await page.clock.runFor(6500);
+  const categories = hero.getByRole('group', { name: 'Choose a research focus', exact: true });
+  await categories.getByRole('button', { name: 'Diagnostics', exact: true }).click();
   await expect(hero.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.getByRole('link', { name: 'Projects', exact: true }).focus();
   await page.clock.runFor(6500);
   await expect(hero.getByRole('heading', { name: 'Vaccine Innovation', exact: true })).toBeVisible();
-  await hero.getByRole('link').focus();
-  await page.clock.runFor(6500);
-  await expect(hero.getByRole('heading', { name: 'Vaccine Innovation', exact: true })).toBeVisible();
-  const first = hero.getByRole('group', { name: 'Choose a research focus', exact: true }).getByRole('button').first();
+  const first = categories.getByRole('button', { name: 'Vaccine Innovation', exact: true });
   await first.focus();
+  await page.clock.runFor(6500);
+  await expect(hero.getByRole('heading', { name: 'Vaccine Innovation', exact: true })).toBeVisible();
   await first.press('End');
   await expect(hero.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
   await first.press('ArrowLeft');
@@ -997,8 +998,7 @@ test('home research showcase uses supplied backgrounds, fits devices, and links 
     const audit = await new AxeBuilder({ page }).include('section[aria-roledescription="carousel"]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
     expect(audit.violations.filter(issue => ['critical', 'serious'].includes(issue.impact || '')), JSON.stringify(audit.violations, null, 2)).toEqual([]);
   }
-  await hero.getByRole('button', { name: 'Next slide', exact: true }).click();
-  await hero.getByRole('button', { name: 'Next slide', exact: true }).click();
+  await hero.getByRole('group', { name: 'Choose a research focus', exact: true }).getByRole('button', { name: 'Diagnostics', exact: true }).click();
   await hero.getByRole('link').click();
   await expect(page).toHaveURL(/projects\?track=Diagnostics%20Tools%20%26%20Systems$/);
   await expect(page.getByRole('heading', { name: 'Research Pipeline', exact: true })).toBeVisible();

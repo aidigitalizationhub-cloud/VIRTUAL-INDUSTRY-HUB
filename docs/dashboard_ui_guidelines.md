@@ -141,7 +141,7 @@ The Matches workspace is an action-oriented discovery page, not a generic card g
 - Appearance supports Light, Dark, and System using the shared theme store. System follows device appearance changes.
 - The public header has no language selector. Visitors use the labelled language field in the public footer.
 - `LanguageSwitcher.tsx` is a shared native select for the footer and `ProfilePreferences.tsx`. It loads translations before switching, preserves the `i18nextLng` preference, and reports loading failures inline.
-- Preferences is available through Profile navigation for standard and administrative roles.
+- Preferences is available through Profile navigation for standard accounts. Administrative workspaces do not include the Profile & identity page.
 - New preference labels and status messages have English, French, Twi, and Kiswahili UI resources.
 
 ### Messages
